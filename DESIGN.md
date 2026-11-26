@@ -4,7 +4,7 @@ Builder interpretation of the supplied NewPipe reference: a media library focuse
 
 Reading: a personal Arabic media library for everyday phone and desktop use, with a quiet content-first interface. ENERGY 1 / RHYTHM 2 / MOTION 1.
 
-Use a charcoal navigation sidebar, a pale gray workspace, and white media surfaces. Red identifies the main add action and the selected location. System Arabic fonts preserve readable joins and familiar letter shapes without an external font request. Video thumbnails supply color once channels are added. Borders and spacing separate controls; no decorative gradients, claims, testimonials, or marketing sections.
+Use a charcoal navigation sidebar, a pale gray workspace, and white media surfaces. Red identifies the main add action and the selected location. The user selected Readex Pro for all interface text. Serve its variable WOFF2 subsets locally with system Arabic fallbacks and font-size normalization. Video thumbnails supply color once channels are added. Borders and spacing separate controls; no decorative gradients, claims, testimonials, or marketing sections.
 
 Use semantic media, folder, search, history, and settings icons next to text. Icons are chosen for their control's function and consistent stroke weight, not as artwork or branding. List density and the video grid respond to the amount of actual content. Native dialogs contain focused tasks and confirmations; keyboard focus remains visible. Restrained transitions communicate interaction and respect reduced motion.
 

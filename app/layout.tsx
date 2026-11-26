@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import './fonts.css';
 import './globals.css';
 export const metadata: Metadata = {
   metadataBase: new URL('https://qanaaty-library-t9.doubleyew9.chatgpt.site'),

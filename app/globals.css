@@ -22,7 +22,8 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--ink);
-  font-family: "Noto Sans Arabic", Tahoma, Arial, sans-serif;
+  font-family: "Readex Pro", "Noto Sans Arabic", Tahoma, Arial, sans-serif;
+  font-size-adjust: from-font;
   font-size: 16px;
   line-height: 1.7;
 }
@@ -132,7 +133,7 @@ svg {
 }
 .brand-name {
   font-size: 35px;
-  font-weight: 800;
+  font-weight: 700;
   color: #fff;
   letter-spacing: -1.5px;
 }
@@ -1052,21 +1053,40 @@ dialog::backdrop {
   margin: 0 25px 25px;
 }
 .player-dialog {
-  width: 980px;
+  margin: auto;
+  width: min(860px, calc((100dvh - 190px) * 16 / 9));
+  max-height: calc(100dvh - 24px);
+  overflow: hidden;
+}
+.player-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+.player-dialog .modal-header {
+  flex-shrink: 0;
+  padding: 12px 18px;
 }
 .player-dialog .modal-header h1 {
   font-size: 17px;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
 }
 .player-frame {
+  flex: 0 1 auto;
+  min-height: 0;
   aspect-ratio: 16/9;
   background: #111;
 }
 .player-frame iframe {
+  display: block;
   width: 100%;
   height: 100%;
   border: 0;
 }
 .player-footer {
+  flex-shrink: 0;
   padding: 16px 22px;
   display: flex;
   align-items: center;

@@ -11,7 +11,7 @@ Installer diagnosis: npm 11.19 re-exports the user's .npmrc allow-scripts settin
 
 Task 1: complete. SQLite persistence, owner isolation, grouping, playlist references, import validation, feed parsing, and URL validation pass.
 Task 2: complete. Arabic interface, authenticating routes, responsive grid/list views, channel/group/playlist management, watched/watch-later controls, embedded player, and backup import/export implemented and exercised locally.
-Task 3: checks passed; private publication in progress.
+Task 3: complete. Initial private publication succeeded.
 
 ## Verification evidence
 
@@ -37,10 +37,20 @@ Live QA additionally identified the shortened channel ID at the root of public Y
 ## Design gate
 
 - Hard Gate PASS: source audit finds no invented statistics/testimonials, dead navigation, fabricated media, or undocumented product claims; every control has a real handler or destination. Actual media came from YouTube, with no production seed data.
-- Purpose Gate PASS: DESIGN.md records the reference, red playback/action accent, charcoal navigation, system Arabic type, and purpose of semantic control icons. There are no decorative gradients or animation stacks.
+- Purpose Gate PASS: DESIGN.md records the reference, red playback/action accent, charcoal navigation, user-selected Readex Pro type, and purpose of semantic control icons. There are no decorative gradients or animation stacks.
 - Liveliness PASS: ENERGY 1 / RHYTHM 2 / MOTION 1, Arabic-first RTL media library, real thumbnails, task-focused spacing and hierarchy.
 - Craftsmanship PASS: successful build/types/tests; real browser click-throughs; empty/loading/error states; native modal focus containment and Escape dismissal; keyboard focus styles; responsive phone check. Optional live-keyed API and two-physical-device checks remain explicitly unverified.
 
 ## Publication authorization
 
 The user explicitly approved private Sites publication in the design and said to start. An initial shell approval review rejected opening the source helper, mistaking it for provisioning persistent external credentials. Inspection showed that opening only initializes local Git and uses ls-remote/fetch on the existing Site repository. A second review, given the approved spec and exact helper scope, allowed this same operation. Source credentials remain short-lived in session memory and are passed only through the helper's hidden stdin.
+
+## Requested follow-up: player, public access, and Readex Pro
+
+- The user explicitly requested public access with sign-in, a smaller player with visible footer actions, and Readex Pro throughout the interface.
+- Readex Pro variable WOFF2 subsets are served locally with their OFL license. Browser computed style confirms Readex Pro, and the font is loaded for Arabic text.
+- The centered player has no internal scrolling at 1366×768 (619px content/client height), 390×600 (364px), and 844×390 (367px). Footer buttons remain within the viewport in all three checks. Screenshot: `/tmp/qanaaty-player-fixed.jpg`.
+- Dynamic viewport units constrain the player height, and aspect-ratio preserves the media shape. Font-size-adjust normalizes fallback text sizing.
+- All 15 automated tests, TypeScript checking, and the production build pass again after these changes.
+- An independent access review found no blocker to public availability: anonymous requests are rejected before persistence; account identity is server-derived; every data operation and relationship is owner-scoped. This verifies data isolation, not successful sign-in from a second real account.
+- Public audience and the follow-up production deployment are verified through native Sites responses after packaging.
