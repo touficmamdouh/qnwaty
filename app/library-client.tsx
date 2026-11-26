@@ -30,6 +30,7 @@ import {
 } from "lucide-react";
 import type { Channel, LibraryState, NamedList, Video } from "../lib/types";
 import { createBackup, prepareImport } from "../lib/backup";
+import SubscriptionImport from "./subscription-import";
 
 type View = {
   kind: "feed" | "later" | "history" | "channels" | "group" | "playlist";
@@ -346,6 +347,18 @@ export default function LibraryClient({
       busyRef.current = false;
       setBusy(false);
       if (fileRef.current) fileRef.current.value = "";
+    }
+  }
+  async function importSubscriptions(data: ReturnType<typeof createBackup>["parts"][number]) {
+    if (busyRef.current) throw new Error("انتظر انتهاء العملية الحالية، ثم حاول مرة أخرى.");
+    busyRef.current = true;
+    setBusy(true);
+    setBusyText("حفظ اشتراكات YouTube…");
+    try {
+      await request({type:"import",data});
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
     }
   }
   function exportFile() {
@@ -898,7 +911,7 @@ export default function LibraryClient({
                         library.videos.filter((v) => v.channelId === c.id)
                           .length,
                       )}{" "}
-                      فيديو محفوظ <span>· آخر تحديث {date(c.lastFetched)}</span>
+                      فيديو محفوظ <span>· {c.lastFetched ? `آخر تحديث ${date(c.lastFetched)}` : "لم تُحدّث بعد"}</span>
                     </p>
                     <div className="membership-labels">
                       {library.memberships
@@ -1239,6 +1252,7 @@ export default function LibraryClient({
             </div>
             {modal.kind === "settings" ? (
               <div className="settings-content">
+                <SubscriptionImport channels={library.channels} busy={busy} onImport={importSubscriptions} onShowChannels={() => {setModal(null);navigate({kind:"channels"});}} />
                 <section>
                   <h2>مكتبة واحدة، على أجهزتك</h2>
                   <p>

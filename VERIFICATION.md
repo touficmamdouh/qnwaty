@@ -54,3 +54,15 @@ The user explicitly approved private Sites publication in the design and said to
 - All 15 automated tests, TypeScript checking, and the production build pass again after these changes.
 - An independent access review found no blocker to public availability: anonymous requests are rejected before persistence; account identity is server-derived; every data operation and relationship is owner-scoped. This verifies data isolation, not successful sign-in from a second real account.
 - Public audience and the follow-up production deployment are verified through native Sites responses after packaging.
+
+## YouTube subscriptions CSV import
+
+- Added an extracted Google Takeout CSV import in settings. It previews valid, existing, duplicate and invalid rows before merging new channel metadata through the existing authenticated API. Refreshing the channels collects recent videos separately. Original archive files are not uploaded.
+- Five parser/preparation tests cover BOM, Arabic/multiline/quoted titles, reordered and localized column headings, malformed CSV, hostile or mismatched channel URLs, duplicate IDs, oversized inputs, empty/non-subscription files and merged channel capacity. One real SQLite integration test merges twice, preserves titles and watched/watch-later flags, and verifies another owner sees no imported channels.
+- Browser QA selected a local test CSV through the file picker, observed two valid channels / one existing / one duplicate / one invalid row, imported the new channel successfully, and opened the channels view. This used local D1 only. Native details and the original external Takeout link retain their standard browser behavior.
+- Phone 390×844: document scroll width 376px; modal client and scroll widths both 329px. The new visible file input and submit action have 48px minimum height, with associated label/help, input invalid state and live status/error messages.
+- Independent review found no Critical or Important blockers; nine relevant tests passed, including manual 10,000-row/10,001-row and 200-channel boundary checks. The complete automated suite contains 21 cases; final types and build checks are run before packaging.
+- Hard Gate PASS: new controls have real handlers; React renders CSV titles as text; client parsing never fetches file-supplied URLs; existing server validation and identity checks remain authoritative.
+- Purpose Gate PASS: native CSV input and preview support migration; red matches existing action color; Readex Pro and RTL spacing are preserved.
+- Liveliness PASS: existing ENERGY 1 / RHYTHM 2 / MOTION 1 remains, with the import action as the section focus and no new decorative motion.
+- Craftsmanship PASS: actual CSV selection, preview, save and channel navigation passed; malformed/capacity/repeat/owner cases have meaningful tests; mobile has no horizontal overflow. The user's actual Takeout file has not been provided or tested.

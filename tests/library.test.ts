@@ -9,6 +9,7 @@ import {
   validateImport,
 } from "../lib/library.ts";
 import type { Database } from "../lib/types.ts";
+import { parseSubscriptionsCsv, prepareSubscriptionImport } from "../lib/subscriptions.ts";
 
 function database(): Database {
   const sql = new DatabaseSync(":memory:");
@@ -68,6 +69,23 @@ const channel = {
     },
   ],
 };
+
+test("subscription imports merge twice without losing flags, titles or owner isolation", async () => {
+  const db = database();
+  await saveChannel(db,"a",channel);
+  await mutateLibrary(db,"a",{type:"video.flags",id:channel.videos[0].id,watched:true,watchLater:true});
+  const csv = `Channel Id,Channel Url,Channel Title\n${channel.id},https://youtube.com/channel/${channel.id},Renamed in export\nUC-lHJZR3Gqxm24_Vd_AJ5Yw,https://youtube.com/channel/UC-lHJZR3Gqxm24_Vd_AJ5Yw,Imported channel`;
+  const parsed = parseSubscriptionsCsv(csv);
+  const plan = prepareSubscriptionImport(parsed.channels,(await loadLibrary(db,"a")).channels);
+  await mutateLibrary(db,"a",{type:"import",data:plan.data});
+  await mutateLibrary(db,"a",{type:"import",data:plan.data});
+  const result = await loadLibrary(db,"a");
+  assert.equal(result.channels.length,2);
+  assert.equal(result.channels.find(c=>c.id===channel.id)?.title,"Google Developers");
+  assert.equal(result.videos[0].watched,true);
+  assert.equal(result.videos[0].watchLater,true);
+  assert.equal((await loadLibrary(db,"b")).channels.length,0);
+});
 
 test("deduplicates refreshes and preserves watched and saved state across reads", async () => {
   const db = database();

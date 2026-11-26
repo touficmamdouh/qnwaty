@@ -1018,6 +1018,50 @@ dialog::backdrop {
   padding-top: 22px;
   border-top: 1px solid var(--line);
 }
+.subscription-import form {
+  display: grid;
+  gap: 12px;
+  margin-block-start: 16px;
+}
+.subscription-import label,
+.subscription-import details {
+  font-size: 0.875rem;
+}
+.subscription-import input[type="file"] {
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  font: inherit;
+  font-size: 1rem;
+  border: 1px solid #767676;
+  border-radius: 6px;
+  padding: 8px;
+}
+.subscription-import input::file-selector-button {
+  font: inherit;
+  padding: 6px 10px;
+  margin-inline-end: 10px;
+  cursor: pointer;
+}
+.subscription-import a {
+  color: var(--red);
+  text-decoration: underline;
+}
+.subscription-preview {
+  border-block: 1px solid var(--line);
+  padding-block: 14px;
+  display: grid;
+  gap: 12px;
+}
+.subscription-preview ul {
+  padding-inline-start: 20px;
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+.subscription-preview .button {
+  min-height: 48px;
+  justify-self: start;
+}
 .settings-content h2 {
   font-size: 15px;
   margin-bottom: 8px;
@@ -1027,6 +1071,12 @@ dialog::backdrop {
   color: var(--muted);
   line-height: 1.95;
   margin: 7px 0;
+}
+.settings-content .subscription-import p {
+  font-size: 0.875rem;
+}
+.settings-content .subscription-import .form-error {
+  color: var(--red);
 }
 .settings-actions {
   display: flex;
