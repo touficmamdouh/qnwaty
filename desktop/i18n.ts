@@ -1,6 +1,31 @@
 import release from "./version.json" with { type: "json" };
 const { version } = release;
 export const en = {
+  defaultPlaybackQuality: "Default viewing quality (maximum)",
+  playbackQuality: "Viewing quality",
+  autoQuality: "Auto",
+  playbackQualityHelp:
+    "This is the maximum viewing quality. The available source may be lower; the player shows the actual resolution. Changes inside a video affect only that video, not your saved default. 360p is recommended for older devices; higher resolutions can increase CPU use.",
+  actualQuality: "Available quality",
+  qualityLimited: "The source is below your selected maximum.",
+  offlineQuality: "A downloaded file plays at its saved quality.",
+  playbackSettings: "Playback compatibility",
+  playbackMode: "Playback mode",
+  compatibleMode: "Older-device compatibility",
+  hardwareMode: "Hardware acceleration",
+  compatibilityHelp:
+    "If video looks green, distorted or flickers, use compatibility mode. It uses the CPU instead of the graphics driver and requests H.264 video for online playback. This is the default on Linux.",
+  playbackRestartHelp:
+    "After changing the mode, close Qanaaty completely and open it again. Download quality is a separate choice.",
+  playbackRestartRequired:
+    "Saved. Close and reopen Qanaaty to apply the new playback mode.",
+  contentType: "Content type",
+  allTypes: "All types",
+  regularVideo: "Video",
+  shortVideo: "Shorts",
+  unknownType: "Unclassified",
+  approximateDate: "Approx.",
+  unknownDate: "Upload date unavailable",
   trash: "Trash",
   trashAction: "Move to trash",
   trashChannel: "Trash channel and videos",
@@ -83,7 +108,7 @@ export const en = {
   search: "Search your library",
   refresh: "Refresh channels",
   refreshNote:
-    "Refresh collects recent uploads, not a channel’s full archive. Collected videos remain in your library.",
+    "Refresh checks the latest 20 uploads per channel and classifies videos and Shorts. Previously collected videos remain in your library.",
   newest: "Newest first",
   oldest: "Oldest first",
   byTitle: "Title",
@@ -192,6 +217,31 @@ export const en = {
 };
 export type Key = keyof typeof en;
 export const ar: Record<Key, string> = {
+  defaultPlaybackQuality: "جودة المشاهدة الافتراضية (حد أقصى)",
+  playbackQuality: "جودة المشاهدة",
+  autoQuality: "تلقائي",
+  playbackQualityHelp:
+    "اختيارك هو الحد الأقصى لجودة المشاهدة. قد يكون المصدر المتاح أقل، ويعرض المشغّل الجودة الفعلية. التغيير من الفيديو يخص الفيديو المفتوح فقط ولا يغيّر إعدادك المحفوظ. ننصح بـ360p للأجهزة القديمة؛ الجودات الأعلى قد تزيد استهلاك المعالج.",
+  actualQuality: "الجودة المتاحة",
+  qualityLimited: "جودة المصدر أقل من الحد الأقصى الذي اخترته.",
+  offlineQuality: "الملف المنزّل يُشغّل بالجودة المحفوظة فيه.",
+  playbackSettings: "توافق التشغيل",
+  playbackMode: "وضع التشغيل",
+  compatibleMode: "توافق الأجهزة القديمة",
+  hardwareMode: "تسريع كارت الشاشة",
+  compatibilityHelp:
+    "لو الفيديو أخضر أو صورته مشوّهة أو بتومض، استخدم وضع التوافق. يعتمد على المعالج بدل تعريف كارت الشاشة ويطلب فيديو H.264 للتشغيل من الإنترنت. هذا هو الوضع الافتراضي على لينكس.",
+  playbackRestartHelp:
+    "بعد تغيير الوضع، أغلق قنواتي بالكامل وافتحه مجددًا. اختيار جودة التنزيل منفصل.",
+  playbackRestartRequired:
+    "تم الحفظ. أغلق قنواتي وافتحه مجددًا لتطبيق وضع التشغيل الجديد.",
+  contentType: "نوع المحتوى",
+  allTypes: "كل الأنواع",
+  regularVideo: "فيديو عادي",
+  shortVideo: "ريلز · Shorts",
+  unknownType: "غير مصنّف",
+  approximateDate: "تقريبًا",
+  unknownDate: "تاريخ النشر غير متاح",
   trash: "سلة المحذوفات",
   trashAction: "نقل إلى السلة",
   trashChannel: "حذف القناة وفيديوهاتها",
@@ -272,7 +322,7 @@ export const ar: Record<Key, string> = {
   search: "ابحث في مكتبتك",
   refresh: "تحديث القنوات",
   refreshNote:
-    "التحديث يجلب أحدث الفيديوهات، وليس أرشيف القناة بالكامل. تظل الفيديوهات المجمّعة محفوظة في مكتبتك.",
+    "التحديث يجلب آخر 20 عنصرًا لكل قناة ويصنّف الفيديوهات والريلز. تظل الفيديوهات المجمّعة سابقًا محفوظة في مكتبتك.",
   newest: "الأحدث أولًا",
   oldest: "الأقدم أولًا",
   byTitle: "العنوان",

@@ -8,6 +8,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createDesktopServer } from "./server.ts";
 import { bundledTools } from "./runtime.ts";
+import { startupPlaybackMode } from "./playback.ts";
 const root = dirname(fileURLToPath(import.meta.url));
 app.setName("Qanaaty");
 const smokeTest = process.argv.includes("--smoke-test");
@@ -19,6 +20,10 @@ if (smokeTest) {
   app.setPath("appData", appData);
 }
 app.setPath("userData", join(app.getPath("appData"), "Qanaaty"));
+const activePlaybackMode = process.argv.includes("--disable-gpu")
+  ? "compatible"
+  : startupPlaybackMode(join(app.getPath("userData"), "library"));
+if (activePlaybackMode === "compatible") app.disableHardwareAcceleration();
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
@@ -37,6 +42,7 @@ if (!app.requestSingleInstanceLock()) {
       const dataDir = join(app.getPath("userData"), "library");
       service = await createDesktopServer({
         dataDir,
+        activePlaybackMode,
         staticDir: join(root, "client"),
         schema: await readFile(join(root, "schema.sql"), "utf8"),
         openFolder: async (kind) => {
@@ -154,6 +160,15 @@ if (!app.requestSingleInstanceLock()) {
         }
         if (!ready)
           throw new Error("Renderer did not initialize the library interface");
+        if (activePlaybackMode === "compatible") {
+          if (app.isHardwareAccelerationEnabled())
+            throw new Error(
+              "Compatibility mode did not disable hardware acceleration",
+            );
+          console.log(
+            "PASS: compatibility mode runs with hardware acceleration disabled",
+          );
+        }
         console.log(
           "PASS: packaged Electron window loaded the authenticated local renderer",
         );

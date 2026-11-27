@@ -388,6 +388,38 @@ test("local service rejects unauthenticated/foreign-origin access and serves sav
       ).language,
       "en",
     );
+    const playbackPreference = await fetch(base + "/api/preferences", {
+      method: "POST",
+      headers: { cookie, origin: base, "content-type": "application/json" },
+      body: JSON.stringify({ playbackMode: "compatible" }),
+    });
+    assert.equal(playbackPreference.status, 200);
+    const playbackData = await playbackPreference.json();
+    assert.equal(playbackData.playbackMode, "compatible");
+    assert.equal(playbackData.language, "en");
+    const invalidPreference = await fetch(base + "/api/preferences", {
+      method: "POST",
+      headers: { cookie, origin: base, "content-type": "application/json" },
+      body: JSON.stringify({ playbackMode: "anything" }),
+    });
+    assert.equal(invalidPreference.status, 400);
+    const qualityPreference = await fetch(base + "/api/preferences", {
+      method: "POST",
+      headers: { cookie, origin: base, "content-type": "application/json" },
+      body: JSON.stringify({ playbackQuality: 720 }),
+    });
+    assert.equal(qualityPreference.status, 200);
+    const qualityData = await qualityPreference.json();
+    assert.equal(qualityData.playbackQuality, 720);
+    assert.equal(qualityData.playbackMode, "compatible");
+    assert.equal(qualityData.language, "en");
+    const invalidQuality = await fetch(base + "/api/resolve", {
+      method: "POST",
+      headers: { cookie, origin: base, "content-type": "application/json" },
+      body: JSON.stringify({ id: "M7lc1UVf-VE", quality: 999 }),
+    });
+    assert.equal(invalidQuality.status, 400);
+
     const reread = openStore(server.store.dataDir, schema);
     assert.equal(
       (

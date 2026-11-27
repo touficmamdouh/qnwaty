@@ -15,7 +15,7 @@ import {
   mutateLibrary,
   text,
 } from "../lib/library.ts";
-import { VIDEO_ID, fetchChannel, fetchVideo } from "../lib/youtube.ts";
+import { VIDEO_ID, fetchVideo } from "../lib/youtube.ts";
 import {
   createDownloads,
   resolveStream,
@@ -23,6 +23,14 @@ import {
   streamUrlAllowed,
 } from "./media.ts";
 import type { Tools } from "./media.ts";
+import { fetchRecentChannel } from "./channel-catalog.ts";
+import {
+  playbackMode,
+  startupPlaybackMode,
+  savedPlaybackQuality,
+  isPlaybackQuality,
+} from "./playback.ts";
+import type { PlaybackMode } from "./playback.ts";
 import { exportPortable, importPortable } from "./portable.ts";
 import { swapPlaylistEntries } from "./local-library.ts";
 import {
@@ -38,6 +46,7 @@ export type ServerOptions = {
   schema: string;
   tools: Tools;
   port?: number;
+  activePlaybackMode?: PlaybackMode;
   openFolder?: (kind: "library" | "downloads") => Promise<void>;
 };
 const MIME: Record<string, string> = {
@@ -49,6 +58,8 @@ const MIME: Record<string, string> = {
   ".svg": "image/svg+xml",
 };
 export async function createDesktopServer(options: ServerOptions) {
+  const activePlaybackMode =
+    options.activePlaybackMode ?? startupPlaybackMode(options.dataDir);
   const store = openStore(options.dataDir, options.schema),
     downloads = createDownloads(store, options.tools);
   const secret = randomBytes(32).toString("hex"),
@@ -61,6 +72,7 @@ export async function createDesktopServer(options: ServerOptions) {
     getOwner: async () => "local",
     getDatabase: () => store.db,
     getApiKey: () => undefined,
+    channelFetcher: (input) => fetchRecentChannel(input, options.tools),
   });
   let origin = "",
     sequence = Promise.resolve(),
@@ -171,22 +183,49 @@ export async function createDesktopServer(options: ServerOptions) {
       }
       if (url.pathname === "/api/preferences") {
         if (body) {
-          const { language } = JSON.parse(body.toString());
-          if (!["ar", "en"].includes(language))
+          const {
+            language,
+            playbackMode: mode,
+            playbackQuality: quality,
+          } = JSON.parse(body.toString());
+          if (language !== undefined && !["ar", "en"].includes(language))
             throw new Error("Invalid language");
-          store.sql
-            .prepare(
-              "INSERT INTO preferences(key,value) VALUES ('language',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-            )
-            .run(language);
-        }
-        json({
-          language:
-            (
+          if (mode !== undefined && !["compatible", "hardware"].includes(mode))
+            throw new Error("Invalid playback mode");
+          if (quality !== undefined && !isPlaybackQuality(quality))
+            throw new Error("Invalid playback quality");
+          if (
+            language === undefined &&
+            mode === undefined &&
+            quality === undefined
+          )
+            throw new Error("No preference supplied");
+          for (const [key, value] of [
+            ["language", language],
+            ["playbackMode", mode],
+            [
+              "playbackQuality",
+              quality === undefined ? undefined : String(quality),
+            ],
+          ])
+            if (value !== undefined)
               store.sql
-                .prepare("SELECT value FROM preferences WHERE key='language'")
-                .get() as { value: string } | undefined
-            )?.value ?? "ar",
+                .prepare(
+                  "INSERT INTO preferences(key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                )
+                .run(key, value);
+        }
+        const pref = (key: string) =>
+          (
+            store.sql
+              .prepare("SELECT value FROM preferences WHERE key=?")
+              .get(key) as { value: string } | undefined
+          )?.value;
+        json({
+          language: pref("language") ?? "ar",
+          playbackMode: playbackMode(pref("playbackMode")),
+          activePlaybackMode,
+          playbackQuality: savedPlaybackQuality(pref("playbackQuality")),
         });
         return;
       }
@@ -218,7 +257,10 @@ export async function createDesktopServer(options: ServerOptions) {
           }
           if (command.type === "channel.add") {
             const before = await loadLibrary(store.db, "local");
-            const c = await fetchChannel(text(command.input, 500));
+            const c = await fetchRecentChannel(
+              text(command.input, 500),
+              options.tools,
+            );
             if (
               !before.channels.some((v) => v.id === c.id) &&
               before.channels.length >= 200
@@ -250,6 +292,12 @@ export async function createDesktopServer(options: ServerOptions) {
           }
           if (command.type === "video.add") {
             const v = await fetchVideo(text(command.input, 500));
+            if (
+              /^https:\/\/(?:www\.|m\.)?youtube\.com\/shorts\//.test(
+                command.input,
+              )
+            )
+              v.kind = "short";
             await saveVideo(store.db, "local", v);
             store.sql.prepare("DELETE FROM video_state WHERE id=?").run(v.id);
             json(await readManagedLibrary(store));
@@ -382,7 +430,21 @@ export async function createDesktopServer(options: ServerOptions) {
         return;
       }
       if (req.method === "POST" && url.pathname === "/api/resolve") {
-        const { id } = JSON.parse(body!.toString());
+        const { id, quality: requestedQuality } = JSON.parse(body!.toString());
+        if (
+          requestedQuality !== undefined &&
+          !isPlaybackQuality(requestedQuality)
+        )
+          throw new Error("Invalid playback quality");
+        const storedQuality = (
+          store.sql
+            .prepare(
+              "SELECT value FROM preferences WHERE key='playbackQuality'",
+            )
+            .get() as { value: string } | undefined
+        )?.value;
+        const playbackQuality =
+          requestedQuality ?? savedPlaybackQuality(storedQuality);
         if (typeof id !== "string" || !VIDEO_ID.test(id))
           throw new Error("Invalid video ID");
         const offline = store
@@ -403,7 +465,12 @@ export async function createDesktopServer(options: ServerOptions) {
             .get(id)
         )
           throw Error("Video not in library");
-        const stream = await resolveStream(id, options.tools),
+        const stream = await resolveStream(
+            id,
+            options.tools,
+            activePlaybackMode === "compatible",
+            playbackQuality,
+          ),
           token = randomBytes(24).toString("hex");
         for (const [key, value] of streams)
           if (value.expires < Date.now()) streams.delete(key);
@@ -415,6 +482,7 @@ export async function createDesktopServer(options: ServerOptions) {
           src: `/media/stream/${token}`,
           height: stream.height,
           offline: false,
+          compatible: activePlaybackMode === "compatible",
         });
         return;
       }

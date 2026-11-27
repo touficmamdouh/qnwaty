@@ -27,6 +27,7 @@ export function openStore(dataDir: string, schema: string) {
       "SELECT name FROM sqlite_master WHERE type='table' AND name='channels'",
     )
     .get();
+  let backedUp = false;
   if (!existing) sql.exec(schema);
   sql.exec(
     "CREATE TABLE IF NOT EXISTS downloads(id TEXT PRIMARY KEY,title TEXT NOT NULL,status TEXT NOT NULL,progress REAL NOT NULL DEFAULT 0,filename TEXT,bytes INTEGER NOT NULL DEFAULT 0,quality INTEGER NOT NULL,created INTEGER NOT NULL,error TEXT NOT NULL DEFAULT '')",
@@ -45,6 +46,7 @@ export function openStore(dataDir: string, schema: string) {
       sql
         .prepare("VACUUM INTO ?")
         .run(join(backupDir, `library-before-0.2-${Date.now()}.sqlite`));
+      backedUp = true;
     }
     sql.exec("BEGIN IMMEDIATE");
     try {
@@ -70,6 +72,30 @@ export function openStore(dataDir: string, schema: string) {
             .run(c.id);
         }
       sql.exec("PRAGMA user_version=2; COMMIT");
+    } catch (e) {
+      sql.exec("ROLLBACK");
+      sql.close();
+      throw e;
+    }
+  }
+  const columns = sql.prepare("PRAGMA table_info(videos)").all() as {
+    name: string;
+  }[];
+  if (!columns.some((c) => c.name === "kind")) {
+    if (existing && !backedUp) {
+      const backupDir = join(dataDir, "backups");
+      mkdirSync(backupDir, { recursive: true, mode: 0o700 });
+      sql
+        .prepare("VACUUM INTO ?")
+        .run(
+          join(backupDir, `library-before-classification-${Date.now()}.sqlite`),
+        );
+    }
+    sql.exec("BEGIN IMMEDIATE");
+    try {
+      sql.exec(
+        "ALTER TABLE videos ADD COLUMN kind TEXT CHECK(kind IN ('video','short')); ALTER TABLE videos ADD COLUMN date_precision TEXT CHECK(date_precision IN ('approximate','unknown')); PRAGMA user_version=3; COMMIT",
+      );
     } catch (e) {
       sql.exec("ROLLBACK");
       sql.close();

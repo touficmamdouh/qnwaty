@@ -52,7 +52,16 @@ function bool(value: unknown): boolean {
 }
 function checkedVideo(value: unknown): VideoInput {
   const v = object(value);
+  if (v.kind !== undefined && !["video", "short"].includes(v.kind))
+    throw new AppError("نوع الفيديو غير صالح.");
+  if (
+    v.datePrecision !== undefined &&
+    !["approximate", "unknown"].includes(v.datePrecision)
+  )
+    throw new AppError("دقة التاريخ غير صالحة.");
   return {
+    ...(v.kind ? { kind: v.kind } : {}),
+    ...(v.datePrecision ? { datePrecision: v.datePrecision } : {}),
     id: videoId(v.id),
     title: text(v.title, 500),
     channelId: v.channelId === null ? null : channelId(v.channelId),
@@ -75,7 +84,7 @@ export async function loadLibrary(
       .all(),
     db
       .prepare(
-        "SELECT id, title, channel_id AS channelId, channel_title AS channelTitle, published_at AS publishedAt, added_at AS addedAt, watched, watch_later AS watchLater FROM videos WHERE owner_id = ? ORDER BY published_at DESC",
+        "SELECT id, title, kind, date_precision AS datePrecision, channel_id AS channelId, channel_title AS channelTitle, published_at AS publishedAt, added_at AS addedAt, watched, watch_later AS watchLater FROM videos WHERE owner_id = ? ORDER BY published_at DESC",
       )
       .bind(owner)
       .all(),
@@ -105,7 +114,12 @@ export async function loadLibrary(
   return {
     channels: results[0].results,
     videos: results[1].results.map((v) => ({
-      ...v,
+      ...Object.fromEntries(
+        Object.entries(v).filter(
+          ([key, value]) =>
+            !["kind", "datePrecision"].includes(key) || value !== null,
+        ),
+      ),
       watched: Boolean(v.watched),
       watchLater: Boolean(v.watchLater),
     })),
@@ -118,7 +132,7 @@ export async function loadLibrary(
 function videoStatement(db: Database, owner: string, v: VideoInput): Statement {
   return db
     .prepare(
-      `INSERT INTO videos (owner_id,id,title,channel_id,channel_title,published_at,added_at) VALUES (?,?,?,?,?,?,?) ON CONFLICT(owner_id,id) DO UPDATE SET title=excluded.title,channel_id=COALESCE(excluded.channel_id,videos.channel_id),channel_title=excluded.channel_title,published_at=excluded.published_at`,
+      `INSERT INTO videos (owner_id,id,title,channel_id,channel_title,published_at,added_at,kind,date_precision) VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(owner_id,id) DO UPDATE SET title=excluded.title,channel_id=COALESCE(excluded.channel_id,videos.channel_id),channel_title=excluded.channel_title,kind=COALESCE(excluded.kind,videos.kind),published_at=CASE WHEN excluded.date_precision IS NULL OR videos.date_precision IS NOT NULL THEN excluded.published_at ELSE videos.published_at END,date_precision=CASE WHEN excluded.date_precision IS NULL OR videos.date_precision IS NOT NULL THEN excluded.date_precision ELSE videos.date_precision END`,
     )
     .bind(
       owner,
@@ -128,6 +142,8 @@ function videoStatement(db: Database, owner: string, v: VideoInput): Statement {
       v.channelTitle,
       v.publishedAt,
       new Date().toISOString(),
+      v.kind ?? null,
+      v.datePrecision ?? null,
     );
 }
 export async function saveChannel(
@@ -302,6 +318,8 @@ function importStatements(
       "added_at",
       "watched",
       "watch_later",
+      "kind",
+      "date_precision",
     ],
     data.videos.map((v) => [
       owner,
@@ -313,8 +331,10 @@ function importStatements(
       v.addedAt,
       +v.watched,
       +v.watchLater,
+      v.kind ?? null,
+      v.datePrecision ?? null,
     ]),
-    "ON CONFLICT(owner_id,id) DO UPDATE SET watched=MAX(videos.watched,excluded.watched),watch_later=MAX(videos.watch_later,excluded.watch_later)",
+    "ON CONFLICT(owner_id,id) DO UPDATE SET watched=MAX(videos.watched,excluded.watched),watch_later=MAX(videos.watch_later,excluded.watch_later),kind=COALESCE(videos.kind,excluded.kind)",
   );
   rows(
     "memberships",

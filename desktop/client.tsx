@@ -21,6 +21,7 @@ import { dictionary } from "./i18n";
 import type { Language, Key } from "./i18n";
 import type { LibraryState, Video, Channel } from "../lib/types";
 import type { Download as DownloadJob } from "./store";
+import type { PlaybackMode } from "./playback";
 import { createBackup, prepareImport } from "../lib/backup";
 import {
   parseSubscriptionsCsv,
@@ -85,6 +86,7 @@ function App() {
     [query, setQuery] = useState(""),
     [channel, setChannel] = useState("all"),
     [order, setOrder] = useState("newest"),
+    [contentType, setContentType] = useState("all"),
     [unwatched, setUnwatched] = useState(false),
     [list, setList] = useState(false),
     [menu, setMenu] = useState(false);
@@ -102,6 +104,11 @@ function App() {
     [csv, setCsv] = useState<ReturnType<typeof parseSubscriptionsCsv> | null>(
       null,
     );
+  const [playbackPreferences, setPlaybackPreferences] = useState<{
+    playbackMode: PlaybackMode;
+    activePlaybackMode: PlaybackMode;
+    playbackQuality: number;
+  } | null>(null);
   const [quality, setQuality] = useState(720),
     [network, setNetwork] = useState(navigator.onLine),
     dialog = useRef<HTMLDialogElement>(null),
@@ -184,6 +191,7 @@ function App() {
     void run(load, "");
     void api("/api/preferences")
       .then((data) => {
+        setPlaybackPreferences(data);
         if (data.language === "ar" || data.language === "en")
           setLang(data.language);
       })
@@ -225,6 +233,7 @@ function App() {
     setQuery("");
     setChannel("all");
     setUnwatched(false);
+    setContentType("all");
     setMenu(false);
     setCsv(null);
   }
@@ -367,6 +376,7 @@ function App() {
         (view.kind !== "later" || v.watchLater) &&
         (view.kind !== "watched" || v.watched) &&
         (!unwatched || !v.watched) &&
+        (contentType === "all" || (v.kind ?? "unknown") === contentType) &&
         (channel === "all" ||
           (channel === "unfollowed"
             ? !v.channelId || management.channels[v.channelId] !== "followed"
@@ -402,10 +412,20 @@ function App() {
           : (order === "oldest" ? 1 : -1) *
             a.publishedAt.localeCompare(b.publishedAt),
     );
-  }, [state, view, query, channel, order, unwatched, lang, management]);
+  }, [
+    state,
+    view,
+    query,
+    channel,
+    order,
+    unwatched,
+    lang,
+    management,
+    contentType,
+  ]);
   useEffect(() => {
     setSelection([]);
-  }, [query, channel, unwatched, order]);
+  }, [query, channel, unwatched, order, contentType]);
   async function loadStorage() {
     setStorage(await api("/api/storage"));
   }
@@ -627,6 +647,65 @@ function App() {
                 <h2>{t.storage}</h2>
                 <p>{t.localNote}</p>
                 <p>{t.limit}</p>
+              </section>
+              <section>
+                <h2>{t.playbackSettings}</h2>
+                <p>{t.compatibilityHelp}</p>
+                {playbackPreferences && (
+                  <>
+                    <label htmlFor="playback-mode">{t.playbackMode}</label>
+                    <select
+                      id="playback-mode"
+                      value={playbackPreferences.playbackMode}
+                      disabled={busy}
+                      onChange={(e) => {
+                        const mode = e.target.value;
+                        void run(async () =>
+                          setPlaybackPreferences(
+                            await api("/api/preferences", {
+                              playbackMode: mode,
+                            }),
+                          ),
+                        );
+                      }}
+                    >
+                      <option value="compatible">{t.compatibleMode}</option>
+                      <option value="hardware">{t.hardwareMode}</option>
+                    </select>
+                    <label htmlFor="default-playback-quality">
+                      {t.defaultPlaybackQuality}
+                    </label>
+                    <select
+                      id="default-playback-quality"
+                      value={playbackPreferences.playbackQuality}
+                      disabled={busy}
+                      onChange={(e) => {
+                        const quality = Number(e.target.value);
+                        void run(async () =>
+                          setPlaybackPreferences(
+                            await api("/api/preferences", {
+                              playbackQuality: quality,
+                            }),
+                          ),
+                        );
+                      }}
+                    >
+                      {[0, 360, 480, 720, 1080].map((q) => (
+                        <option key={q} value={q}>
+                          {q ? `${q}p` : t.autoQuality}
+                        </option>
+                      ))}
+                    </select>
+                    <p>{t.playbackQualityHelp}</p>
+                    <p>{t.playbackRestartHelp}</p>
+                    {playbackPreferences.playbackMode !==
+                      playbackPreferences.activePlaybackMode && (
+                      <p className="banner" role="status">
+                        {t.playbackRestartRequired}
+                      </p>
+                    )}
+                  </>
+                )}
               </section>
               <section>
                 <h2>{t.transfer}</h2>
@@ -880,6 +959,18 @@ function App() {
                       </select>
                     </label>
                     <label>
+                      <span>{t.contentType}</span>
+                      <select
+                        value={contentType}
+                        onChange={(e) => setContentType(e.target.value)}
+                      >
+                        <option value="all">{t.allTypes}</option>
+                        <option value="video">{t.regularVideo}</option>
+                        <option value="short">{t.shortVideo}</option>
+                        <option value="unknown">{t.unknownType}</option>
+                      </select>
+                    </label>
+                    <label>
                       <span>{t.byTitle}</span>
                       <select
                         value={order}
@@ -1109,6 +1200,13 @@ function App() {
                                 <span className="sr-only">: {video.title}</span>
                               </span>
                             </label>
+                            <span className="content-type">
+                              {video.kind === "short"
+                                ? t.shortVideo
+                                : video.kind === "video"
+                                  ? t.regularVideo
+                                  : t.unknownType}
+                            </span>
                             <h2>
                               <button
                                 dir="auto"
@@ -1118,15 +1216,24 @@ function App() {
                               </button>
                             </h2>
                             <p dir="auto">{video.channelTitle}</p>
-                            <time dateTime={video.publishedAt}>
-                              {new Date(video.publishedAt).toLocaleDateString(
-                                lang,
-                                {
-                                  year: "numeric",
-                                  month: "short",
-                                  day: "numeric",
-                                },
-                              )}
+                            <time
+                              dateTime={
+                                video.datePrecision === "unknown"
+                                  ? undefined
+                                  : video.publishedAt
+                              }
+                            >
+                              {video.datePrecision === "approximate" &&
+                                `${t.approximateDate} `}
+                              {video.datePrecision === "unknown"
+                                ? t.unknownDate
+                                : new Date(
+                                    video.publishedAt,
+                                  ).toLocaleDateString(lang, {
+                                    year: "numeric",
+                                    month: "short",
+                                    day: "numeric",
+                                  })}
                             </time>
                             <div className="video-actions">
                               <button
@@ -1281,7 +1388,16 @@ function App() {
         </div>
         {modal?.kind === "play" ? (
           <>
-            <Player video={modal.video} lang={lang} api={api} />
+            <Player
+              video={modal.video}
+              defaultQuality={playbackPreferences?.playbackQuality ?? 360}
+              lang={lang}
+              api={api}
+              onCompatibility={() => {
+                setModal(null);
+                navigate({ kind: "settings" });
+              }}
+            />
             <div className="player-toolbar">
               <label>
                 {t.quality}
@@ -1468,12 +1584,16 @@ function Empty({ title, text }: { title: string; text: string }) {
 }
 function Player({
   video,
+  defaultQuality,
   lang,
   api,
+  onCompatibility,
 }: {
   video: Video;
+  defaultQuality: number;
   lang: Language;
   api: (path: string, body?: unknown) => Promise<any>;
+  onCompatibility: () => void;
 }) {
   const t = dictionary(lang),
     ref = useRef<HTMLVideoElement>(null),
@@ -1481,14 +1601,20 @@ function Player({
       src: string;
       offline: boolean;
       height?: number;
+      compatible?: boolean;
     } | null>(null),
     [error, setError] = useState(false),
-    [attempt, setAttempt] = useState(0);
+    [attempt, setAttempt] = useState(0),
+    [playbackQuality, setPlaybackQuality] = useState(defaultQuality),
+    [speed, setSpeed] = useState(1),
+    resume = useRef<{ time: number; paused: boolean; speed: number } | null>(
+      null,
+    );
   useEffect(() => {
     let active = true;
     setSource(null);
     setError(false);
-    api("/api/resolve", { id: video.id })
+    api("/api/resolve", { id: video.id, quality: playbackQuality })
       .then((s) => {
         if (active) setSource(s);
       })
@@ -1498,7 +1624,7 @@ function Player({
     return () => {
       active = false;
     };
-  }, [video.id, attempt]);
+  }, [video.id, attempt, playbackQuality]);
   return (
     <div className="player-area">
       {source ? (
@@ -1511,18 +1637,58 @@ function Player({
             width={1280}
             height={720}
             preload="metadata"
+            onLoadedMetadata={() => {
+              const pending = resume.current;
+              const element = ref.current;
+              if (!element) return;
+              element.playbackRate = speed;
+              if (!pending) return;
+              resume.current = null;
+              if (Number.isFinite(pending.time) && pending.time > 0)
+                element.currentTime = Number.isFinite(element.duration)
+                  ? Math.min(pending.time, Math.max(0, element.duration - 0.1))
+                  : pending.time;
+              element.playbackRate = pending.speed;
+              if (!pending.paused) void element.play().catch(() => {});
+            }}
             onError={() => setError(true)}
           />
           <div className="playback-options">
             <span>
               {source.offline ? t.offline : t.online}
               {source.height ? ` · ${source.height}p` : ""}
+              {source.compatible ? ` · ${t.compatibleMode}` : ""}
             </span>
+            {!source.offline && (
+              <label>
+                {t.playbackQuality}
+                <select
+                  value={playbackQuality}
+                  onChange={(e) => {
+                    const element = ref.current;
+                    if (element)
+                      resume.current = {
+                        time: element.currentTime,
+                        paused: element.paused,
+                        speed: element.playbackRate,
+                      };
+                    setPlaybackQuality(Number(e.target.value));
+                  }}
+                >
+                  {[0, 360, 480, 720, 1080].map((q) => (
+                    <option key={q} value={q}>
+                      {q ? `${q}p` : t.autoQuality}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             <label>
               {t.speed}
               <select
-                defaultValue="1"
+                value={speed}
                 onChange={(e) => {
+                  setSpeed(Number(e.target.value));
                   if (ref.current)
                     ref.current.playbackRate = Number(e.target.value);
                 }}
@@ -1534,6 +1700,7 @@ function Player({
                 ))}
               </select>
             </label>
+            <button onClick={onCompatibility}>{t.playbackSettings}</button>
             {document.pictureInPictureEnabled && (
               <button
                 onClick={() => {
@@ -1548,6 +1715,15 @@ function Player({
               </button>
             )}
           </div>
+          {source.offline ? (
+            <p className="player-note">{t.offlineQuality}</p>
+          ) : playbackQuality > 0 &&
+            source.height &&
+            source.height < playbackQuality ? (
+            <p className="player-note">
+              {t.actualQuality}: {source.height}p. {t.qualityLimited}
+            </p>
+          ) : null}
         </>
       ) : (
         !error && (
@@ -1561,6 +1737,7 @@ function Player({
         <div className="player-error" role="alert">
           <p>{t.playError}</p>
           <button onClick={() => setAttempt((a) => a + 1)}>{t.retry}</button>
+          <button onClick={onCompatibility}>{t.playbackSettings}</button>
         </div>
       )}
     </div>

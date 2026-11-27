@@ -4,6 +4,7 @@ import { promisify } from "node:util";
 import { stat, rm, readdir } from "node:fs/promises";
 import { join, basename } from "node:path";
 import { randomUUID } from "node:crypto";
+import { isPlaybackQuality } from "./playback.ts";
 import { VIDEO_ID } from "../lib/youtube.ts";
 import type { Store, Download } from "./store.ts";
 export type Tools = { ytDlp: string; deno: string; ffmpeg: string };
@@ -85,19 +86,36 @@ export function rangeFor(header: string | undefined, size: number) {
     throw new Error("Invalid range");
   return { start, end };
 }
-export async function resolveStream(id: string, tools: Tools) {
+export function streamArgs(
+  id: string,
+  tools: Tools,
+  compatible = false,
+  quality = 0,
+) {
   checkId(id);
+  if (!isPlaybackQuality(quality)) throw new Error("Invalid playback quality");
+  const maxHeight = quality || (compatible ? 480 : 1080);
+  return [
+    ...common(tools),
+    "--dump-single-json",
+    "--skip-download",
+    "-f",
+    compatible
+      ? `b[height<=${maxHeight}][ext=mp4][vcodec^=avc1][acodec^=mp4a]`
+      : `b[height<=${maxHeight}][ext=mp4][vcodec^=avc1][acodec^=mp4a]/b[height<=${maxHeight}][ext=mp4][vcodec!=none][acodec!=none]/b[height<=${maxHeight}][vcodec!=none][acodec!=none]`,
+    "--",
+    `https://www.youtube.com/watch?v=${id}`,
+  ];
+}
+export async function resolveStream(
+  id: string,
+  tools: Tools,
+  compatible = false,
+  quality = 0,
+) {
   const { stdout } = await exec(
     tools.ytDlp,
-    [
-      ...common(tools),
-      "--dump-single-json",
-      "--skip-download",
-      "-f",
-      "b[ext=mp4][vcodec!=none][acodec!=none]/b[vcodec!=none][acodec!=none]",
-      "--",
-      `https://www.youtube.com/watch?v=${id}`,
-    ],
+    streamArgs(id, tools, compatible, quality),
     { timeout: 90_000, maxBuffer: 16_000_000, windowsHide: true },
   );
   const info = JSON.parse(stdout);

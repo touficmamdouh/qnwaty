@@ -24,6 +24,8 @@ export const videos = sqliteTable(
     id: text("id").notNull(),
     title: text("title").notNull(),
     channelId: text("channel_id"),
+    kind: text("kind", { enum: ["video", "short"] }),
+    datePrecision: text("date_precision", { enum: ["approximate", "unknown"] }),
     channelTitle: text("channel_title").notNull(),
     publishedAt: text("published_at").notNull(),
     addedAt: text("added_at").notNull(),

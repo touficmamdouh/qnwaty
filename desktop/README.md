@@ -39,7 +39,7 @@ In Settings, export a `.qanaaty` file with either library metadata only or compl
 
 Exports made by 0.2 require 0.2 or newer, preserving trash and follow state. Old 0.1 archives still import. Import merges and keeps existing local follow/trash decisions. Safety backups stay on the original device and are not part of a portable export.
 
-Limits retained from the existing library: 200 channels for normal additions/imports, 100 groups and 100 playlists. Local archives allow up to 10,000 historical channel rows so migrated old content can be transferred intact. CSV files: 5 MB / 10,000 rows. JSON files: 100 MB. Portable archives: 100 GB. A refresh collects recent uploads, not the full channel archive. Internet playback selects a combined browser-compatible stream; available resolutions vary by video. Downloads may merge separate audio/video at up to the chosen maximum resolution. Captions are not yet imported into the independent player.
+Limits retained from the existing library: 200 channels for normal additions/imports, 100 groups and 100 playlists. Local archives allow up to 10,000 historical channel rows so migrated old content can be transferred intact. CSV files: 5 MB / 10,000 rows. JSON files: 100 MB. Portable archives: 100 GB. A refresh checks the latest 20 uploads per channel (videos and Shorts combined), classifying Shorts from YouTube’s Shorts tab. Previously collected videos remain saved. The content-type filter separates Videos, Shorts and Unclassified legacy/standalone items; refresh a channel to classify its recent saved items. Dates outside the RSS feed may be approximate and are labelled as such. Internet playback selects a combined browser-compatible stream; available resolutions vary by video. Downloads may merge separate audio/video at up to the chosen maximum resolution. Captions are not yet imported into the independent player.
 
 The bundled extractor may need updates when YouTube changes. Restricted or unavailable videos can fail; failures preserve the library. Closing the application interrupts active downloads; reopen and retry interrupted items. Cancelled partial files are retained for retry until removed.
 
@@ -58,3 +58,10 @@ Use `--server --data-dir /absolute/path` for an explicit local browser session; 
 The runtime and tools were downloaded from official Electron, yt-dlp, Deno and AppImage releases, with packaged hashes recorded in `build-info.json`. FFmpeg/shared libraries are from the target Ubuntu distribution. Licenses are included under `usr/share/doc` in the image. This application is independent of YouTube and NewPipe.
 
 For locked tool downloads and the supported build environment, see [BUILD.md](BUILD.md).
+
+
+## Older Linux graphics hardware
+
+Linux starts in **Older-device compatibility** mode. Electron hardware acceleration is disabled before its window starts, and online playback requests H.264/AAC at a default maximum of 360p. This avoids relying on GPU video paths that may show green or corrupted frames with older drivers; CPU usage may increase. Under Settings → Playback compatibility, you can choose hardware acceleration on supported devices. Close Qanaaty completely and reopen it after changing this setting. The choice stays on this computer and is separate from library exports and download quality. Existing AppImages also accept `--disable-gpu` as a temporary startup workaround.
+
+Default viewing quality is saved in Settings independently of download quality. The player can override the viewing-quality maximum for one video while retaining position and playback speed. Actual source resolution is shown when it is below the selected maximum; saved files keep their encoded quality.

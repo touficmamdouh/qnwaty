@@ -309,6 +309,7 @@ main {
 }
 .filters {
   display: flex;
+  flex-wrap: wrap;
   gap: 14px;
   align-items: end;
   margin-block: 20px;
@@ -447,6 +448,13 @@ main {
   flex-direction: column;
   flex: 1;
   min-width: 0;
+}
+.content-type {
+  align-self: flex-start;
+  color: #222831;
+  font-size: 12px;
+  font-weight: 600;
+  margin-block: 8px;
 }
 .video-content h2 {
   font-size: 15px;

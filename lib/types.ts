@@ -8,12 +8,15 @@ export type Database = {
   prepare(sql: string): Statement;
   batch(statements: Statement[]): Promise<unknown>;
 };
+export type VideoKind = "video" | "short";
 export type VideoInput = {
   id: string;
   title: string;
   channelId: string | null;
   channelTitle: string;
   publishedAt: string;
+  kind?: VideoKind;
+  datePrecision?: "approximate" | "unknown";
 };
 export type Video = VideoInput & {
   watched: boolean;

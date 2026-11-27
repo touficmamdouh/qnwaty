@@ -1,18 +1,28 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
+import { DatabaseSync } from "node:sqlite";
 
 test("desktop grants video fullscreen only to its own local window and frame", async () => {
   const dir = await mkdtemp(join(tmpdir(), "qanaaty-permissions-"));
+  await mkdir(join(dir, "Qanaaty", "library"), { recursive: true });
+  const prefs = new DatabaseSync(
+    join(dir, "Qanaaty", "library", "library.sqlite"),
+  );
+  prefs.exec(
+    "CREATE TABLE preferences(key TEXT PRIMARY KEY,value TEXT NOT NULL); INSERT INTO preferences VALUES ('playbackMode','compatible')",
+  );
+  prefs.close();
   const electron = `
     export let requestHandler, checkHandler, window;
-    let loaded;
+    export let disabledBeforeReady=false;
+    let loaded, ready=false;
     export const initialized = new Promise(resolve => loaded = resolve);
-    export const app = {setName(){},setPath(){},getPath(){return '/tmp'},requestSingleInstanceLock(){return true},on(){},whenReady:async()=>{},quit(){}};
+    export const app = {setName(){},setPath(){},getPath(){return ${JSON.stringify(dir)}},requestSingleInstanceLock(){return true},on(){},disableHardwareAcceleration(){disabledBeforeReady=!ready},whenReady:async()=>{ready=true},quit(){}};
     export const session = {defaultSession:{
       setPermissionRequestHandler(handler){requestHandler=handler},
       setPermissionCheckHandler(handler){checkHandler=handler},on(){}
@@ -64,6 +74,11 @@ test("desktop grants video fullscreen only to its own local window and frame", a
     });
     const runtime = await import(pathToFileURL(outfile).href);
     await runtime.initialized;
+    assert.equal(
+      runtime.disabledBeforeReady,
+      true,
+      "Compatibility mode must disable GPU acceleration before Electron is ready",
+    );
     const local = "http://127.0.0.1:43210/";
     const request = (contents, permission, url, isMainFrame = true) => {
       let result;

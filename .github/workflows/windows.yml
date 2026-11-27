@@ -85,4 +85,4 @@ jobs:
           cd windows-release
           sha256sum --check ./*.sha256
           cd ..
-          gh release create "v$APP_VERSION" windows-release/* --target "$RELEASE_COMMIT" --title "Qanaaty $APP_VERSION · Windows" --notes-file desktop/RELEASE-0.2.1.md --latest=false
+          gh release create "v$APP_VERSION" windows-release/* --target "$RELEASE_COMMIT" --title "Qanaaty $APP_VERSION" --notes-file "desktop/RELEASE-$APP_VERSION.md" --latest=false
