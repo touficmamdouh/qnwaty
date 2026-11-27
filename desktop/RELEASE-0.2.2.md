@@ -8,6 +8,9 @@
 
 - وضع توافق افتراضي على لينكس للأجهزة القديمة: تعطيل تسريع كارت الشاشة قبل بدء التطبيق، وتشغيل الإنترنت بصيغة H.264/AAC بجودة افتراضية 360p. يمكن تغيير الوضع من الإعدادات ثم إغلاق التطبيق وفتحه مجددًا.
 
+- YouTube هو المشغل الافتراضي، مع إمكانية اختيار مشغل قنواتي الخاص من الإعدادات. الفيديوهات المنزّلة تعمل بالمشغل المحلي.
+- إصلاح توقف البث عند تحويل YouTube إلى خادم فيديو آخر: اتباع التحويلات داخل نطاق Googlevideo الموثوق فقط، مع الحفاظ على Range للتقديم والترجيع.
+
 ## Downloads
 
 Windows 10 (1809+) / Windows 11 x64: use the setup installer, or extract the entire portable ZIP and open Qanaaty.exe. Data stays in `%APPDATA%\Qanaaty\library`.
@@ -23,3 +26,5 @@ Fetch the latest 20 channel uploads, videos and Shorts combined. Classify Shorts
 Linux now defaults to software rendering and H.264/AAC online playback at a default maximum of 360p for older graphics drivers. A persistent compatibility setting is available on Windows and Linux; changing it requires closing and reopening the application. CPU usage may increase in compatibility mode.
 
 Default viewing quality is saved in Settings independently of download quality. The player can override the viewing-quality maximum for one video while retaining position and playback speed. Actual source resolution is shown when it is below the selected maximum; saved files keep their encoded quality.
+
+YouTube is now the default online player, with Qanaaty’s independent player available in Settings. Downloaded files always use local playback. YouTube controls its own quality; the saved viewing-quality maximum applies to the Qanaaty player. Fixed stream failures caused by rejected video-CDN redirects, while keeping redirects limited to trusted HTTPS Googlevideo hosts and preserving byte ranges.

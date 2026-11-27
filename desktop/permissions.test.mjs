@@ -100,6 +100,27 @@ test("desktop grants video fullscreen only to its own local window and frame", a
       "The video fullscreen request from the application is denied",
     );
     assert.equal(typeof runtime.checkHandler, "function");
+    const youtube = "https://www.youtube-nocookie.com/embed/HQ8yCE6lTzA";
+    assert.equal(
+      request(runtime.window.webContents, "fullscreen", youtube, false),
+      true,
+    );
+    assert.equal(
+      runtime.checkHandler(
+        runtime.window.webContents,
+        "fullscreen",
+        "https://www.youtube-nocookie.com",
+        {
+          requestingUrl: youtube,
+          isMainFrame: false,
+        },
+      ),
+      true,
+    );
+    assert.equal(
+      request(runtime.window.webContents, "media", youtube, false),
+      false,
+    );
     assert.equal(
       runtime.checkHandler(
         runtime.window.webContents,

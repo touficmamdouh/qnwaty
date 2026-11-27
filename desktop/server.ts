@@ -21,6 +21,7 @@ import {
   resolveStream,
   rangeFor,
   streamUrlAllowed,
+  fetchStream,
 } from "./media.ts";
 import type { Tools } from "./media.ts";
 import { fetchRecentChannel } from "./channel-catalog.ts";
@@ -84,7 +85,7 @@ export async function createDesktopServer(options: ServerOptions) {
     res.setHeader("Referrer-Policy", "no-referrer");
     res.setHeader(
       "Content-Security-Policy",
-      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https://i.ytimg.com data:; media-src 'self' blob:; connect-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https://i.ytimg.com data:; media-src 'self' blob:; connect-src 'self'; frame-src https://www.youtube-nocookie.com; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
     );
     const json = (value: unknown, status = 200) => {
       res.writeHead(status, { "Content-Type": "application/json" });
@@ -187,6 +188,7 @@ export async function createDesktopServer(options: ServerOptions) {
             language,
             playbackMode: mode,
             playbackQuality: quality,
+            playerBackend,
           } = JSON.parse(body.toString());
           if (language !== undefined && !["ar", "en"].includes(language))
             throw new Error("Invalid language");
@@ -195,14 +197,21 @@ export async function createDesktopServer(options: ServerOptions) {
           if (quality !== undefined && !isPlaybackQuality(quality))
             throw new Error("Invalid playback quality");
           if (
+            playerBackend !== undefined &&
+            !["youtube", "custom"].includes(playerBackend)
+          )
+            throw new Error("Invalid player");
+          if (
             language === undefined &&
             mode === undefined &&
-            quality === undefined
+            quality === undefined &&
+            playerBackend === undefined
           )
             throw new Error("No preference supplied");
           for (const [key, value] of [
             ["language", language],
             ["playbackMode", mode],
+            ["playerBackend", playerBackend],
             [
               "playbackQuality",
               quality === undefined ? undefined : String(quality),
@@ -226,6 +235,8 @@ export async function createDesktopServer(options: ServerOptions) {
           playbackMode: playbackMode(pref("playbackMode")),
           activePlaybackMode,
           playbackQuality: savedPlaybackQuality(pref("playbackQuality")),
+          playerBackend:
+            pref("playerBackend") === "custom" ? "custom" : "youtube",
         });
         return;
       }
@@ -548,14 +559,11 @@ export async function createDesktopServer(options: ServerOptions) {
           throw new Error("Invalid stream host");
         const controller = new AbortController();
         res.on("close", () => controller.abort());
-        const upstream = await fetch(stream.url, {
-          headers: {
-            "User-Agent": stream.headers["User-Agent"] ?? "Mozilla/5.0",
-            ...(req.headers.range ? { Range: req.headers.range } : {}),
-          },
-          redirect: "manual",
-          signal: controller.signal,
-        });
+        const upstream = await fetchStream(
+          stream,
+          req.headers.range,
+          controller.signal,
+        );
         if (![200, 206].includes(upstream.status) || !upstream.body)
           throw new Error(
             "Stream unavailable. Reopen the video or try a download.",

@@ -108,6 +108,7 @@ function App() {
     playbackMode: PlaybackMode;
     activePlaybackMode: PlaybackMode;
     playbackQuality: number;
+    playerBackend: "youtube" | "custom";
   } | null>(null);
   const [quality, setQuality] = useState(720),
     [network, setNetwork] = useState(navigator.onLine),
@@ -649,10 +650,29 @@ function App() {
                 <p>{t.limit}</p>
               </section>
               <section>
-                <h2>{t.playbackSettings}</h2>
-                <p>{t.compatibilityHelp}</p>
+                <h2>{t.playerSettings}</h2>
                 {playbackPreferences && (
                   <>
+                    <label htmlFor="player-backend">{t.defaultPlayer}</label>
+                    <select
+                      id="player-backend"
+                      value={playbackPreferences.playerBackend}
+                      disabled={busy}
+                      aria-describedby="player-backend-help"
+                      onChange={(e) => {
+                        const playerBackend = e.target.value;
+                        void run(async () =>
+                          setPlaybackPreferences(
+                            await api("/api/preferences", { playerBackend }),
+                          ),
+                        );
+                      }}
+                    >
+                      <option value="youtube">{t.youtubePlayer}</option>
+                      <option value="custom">{t.customPlayer}</option>
+                    </select>
+                    <p id="player-backend-help">{t.playerBackendHelp}</p>
+                    <p>{t.compatibilityHelp}</p>
                     <label htmlFor="playback-mode">{t.playbackMode}</label>
                     <select
                       id="playback-mode"
@@ -1388,16 +1408,42 @@ function App() {
         </div>
         {modal?.kind === "play" ? (
           <>
-            <Player
-              video={modal.video}
-              defaultQuality={playbackPreferences?.playbackQuality ?? 360}
-              lang={lang}
-              api={api}
-              onCompatibility={() => {
-                setModal(null);
-                navigate({ kind: "settings" });
-              }}
-            />
+            {playbackPreferences?.playerBackend !== "custom" &&
+            !jobs.some(
+              (job) => job.id === modal.video.id && job.status === "complete",
+            ) ? (
+              <div className="player-area">
+                <iframe
+                  title={`${t.youtubePlayer}: ${modal.video.title}`}
+                  src={`https://www.youtube-nocookie.com/embed/${modal.video.id}?rel=0&playsinline=1&hl=${lang}`}
+                  referrerPolicy="strict-origin-when-cross-origin"
+                  allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+                  allowFullScreen
+                />
+                <div className="playback-options">
+                  <span>{t.youtubePlayer}</span>
+                  <button
+                    onClick={() => {
+                      setModal(null);
+                      navigate({ kind: "settings" });
+                    }}
+                  >
+                    {t.playerSettings}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <Player
+                video={modal.video}
+                defaultQuality={playbackPreferences?.playbackQuality ?? 360}
+                lang={lang}
+                api={api}
+                onCompatibility={() => {
+                  setModal(null);
+                  navigate({ kind: "settings" });
+                }}
+              />
+            )}
             <div className="player-toolbar">
               <label>
                 {t.quality}
@@ -1460,7 +1506,14 @@ function App() {
                 {t.source}
               </a>
             </div>
-            <p className="player-note">{t.streamNote}</p>
+            <p className="player-note">
+              {playbackPreferences?.playerBackend !== "custom" &&
+              !jobs.some(
+                (job) => job.id === modal.video.id && job.status === "complete",
+              )
+                ? t.youtubePlayerHelp
+                : t.streamNote}
+            </p>
             {modalError && (
               <p className="dialog-error" role="alert">
                 {modalError}

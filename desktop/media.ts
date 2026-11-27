@@ -66,6 +66,31 @@ export function streamUrlAllowed(raw: string) {
     return false;
   }
 }
+export async function fetchStream(
+  stream: { url: string; headers: Record<string, string> },
+  range: string | undefined,
+  signal: AbortSignal,
+  request: (url: string, options: RequestInit) => Promise<Response> = fetch,
+) {
+  let url = stream.url;
+  for (let redirects = 0; ; redirects++) {
+    if (!streamUrlAllowed(url)) throw new Error("Invalid stream host");
+    const response = await request(url, {
+      headers: {
+        "User-Agent": stream.headers["User-Agent"] ?? "Mozilla/5.0",
+        ...(range ? { Range: range } : {}),
+      },
+      redirect: "manual",
+      signal,
+    });
+    if (![301, 302, 303, 307, 308].includes(response.status)) return response;
+    const location = response.headers.get("location");
+    await response.body?.cancel();
+    if (!location || redirects >= 3)
+      throw new Error("Video stream redirect limit reached");
+    url = new URL(location, url).href;
+  }
+}
 export function rangeFor(header: string | undefined, size: number) {
   if (!header) return null;
   const m = /^bytes=(\d*)-(\d*)$/.exec(header);

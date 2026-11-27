@@ -64,14 +64,16 @@ if (!app.requestSingleInstanceLock()) {
           permission !== "fullscreen" ||
           !window ||
           contents !== window.webContents ||
-          !isMainFrame ||
           !requestingUrl
         )
           return false;
         try {
+          const requestingOrigin = new URL(requestingUrl).origin;
           return (
-            new URL(requestingUrl).origin === origin &&
-            new URL(contents.getURL()).origin === origin
+            new URL(contents.getURL()).origin === origin &&
+            (isMainFrame
+              ? requestingOrigin === origin
+              : requestingOrigin === "https://www.youtube-nocookie.com")
           );
         } catch {
           return false;

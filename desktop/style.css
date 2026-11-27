@@ -730,6 +730,14 @@ dialog::backdrop {
   aspect-ratio: 16/9;
   object-fit: contain;
 }
+.player-area iframe {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16/9;
+  min-height: 200px;
+  max-height: 420px;
+  border: 0;
+}
 .player-loading {
   min-height: 220px;
   display: flex;

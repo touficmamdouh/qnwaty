@@ -1,7 +1,15 @@
 import release from "./version.json" with { type: "json" };
 const { version } = release;
 export const en = {
-  defaultPlaybackQuality: "Default viewing quality (maximum)",
+  defaultPlayer: "Default player",
+  youtubePlayer: "YouTube player",
+  customPlayer: "Qanaaty player",
+  playerSettings: "Player settings",
+  playerBackendHelp:
+    "YouTube is the default online player. Choose Qanaaty for independent playback. Downloaded videos always use the local player. Changes apply to the next video you open.",
+  youtubePlayerHelp:
+    "Change quality, speed and captions using YouTube’s controls. The saved default viewing quality applies only to the Qanaaty player. If embedding is unavailable, use Open on YouTube.",
+  defaultPlaybackQuality: "Qanaaty viewing quality (maximum)",
   playbackQuality: "Viewing quality",
   autoQuality: "Auto",
   playbackQualityHelp:
@@ -217,7 +225,15 @@ export const en = {
 };
 export type Key = keyof typeof en;
 export const ar: Record<Key, string> = {
-  defaultPlaybackQuality: "جودة المشاهدة الافتراضية (حد أقصى)",
+  defaultPlayer: "المشغل الافتراضي",
+  youtubePlayer: "مشغل YouTube",
+  customPlayer: "مشغل قنواتي الخاص",
+  playerSettings: "إعدادات المشغل",
+  playerBackendHelp:
+    "YouTube هو المشغل الافتراضي للإنترنت. اختر قنواتي للتشغيل المستقل. الفيديوهات المنزّلة تُفتح دائمًا بالمشغل المحلي. يُطبّق التغيير على الفيديو التالي الذي تفتحه.",
+  youtubePlayerHelp:
+    "غيّر الجودة والسرعة والترجمة من أدوات YouTube. إعداد جودة المشاهدة الافتراضية يخص مشغل قنواتي فقط. لو التضمين غير متاح، استخدم فتح على YouTube.",
+  defaultPlaybackQuality: "جودة مشغل قنواتي الافتراضية (حد أقصى)",
   playbackQuality: "جودة المشاهدة",
   autoQuality: "تلقائي",
   playbackQualityHelp:
@@ -270,7 +286,8 @@ export const ar: Record<Key, string> = {
   purgeConfirm: "حذف هذه العناصر نهائيًا؟",
   trashConsequence:
     "يمكن استرجاع العناصر من السلة. تظل عضويتها في قوائم المشاهدة محفوظة.",
-  purgeConsequence: "لا يمكن التراجع. تُزال الفيديوهات أيضًا من قوائم المشاهدة.",
+  purgeConsequence:
+    "لا يمكن التراجع. تُزال الفيديوهات أيضًا من قوائم المشاهدة.",
   affectedVideos: "الفيديوهات المتأثرة",
   affectedEntries: "إضافات لقوائم المشاهدة",
   affectedDownloads: "ملفات منزّلة أو في الانتظار",

@@ -396,6 +396,20 @@ test("local service rejects unauthenticated/foreign-origin access and serves sav
     assert.equal(playbackPreference.status, 200);
     const playbackData = await playbackPreference.json();
     assert.equal(playbackData.playbackMode, "compatible");
+    assert.equal(playbackData.playerBackend, "youtube");
+    const backendPreference = await fetch(base + "/api/preferences", {
+      method: "POST",
+      headers: { cookie, origin: base, "content-type": "application/json" },
+      body: JSON.stringify({ playerBackend: "custom" }),
+    });
+    assert.equal(backendPreference.status, 200);
+    assert.equal((await backendPreference.json()).playerBackend, "custom");
+    const invalidBackend = await fetch(base + "/api/preferences", {
+      method: "POST",
+      headers: { cookie, origin: base, "content-type": "application/json" },
+      body: JSON.stringify({ playerBackend: "other", language: "ar" }),
+    });
+    assert.equal(invalidBackend.status, 400);
     assert.equal(playbackData.language, "en");
     const invalidPreference = await fetch(base + "/api/preferences", {
       method: "POST",
@@ -413,6 +427,7 @@ test("local service rejects unauthenticated/foreign-origin access and serves sav
     assert.equal(qualityData.playbackQuality, 720);
     assert.equal(qualityData.playbackMode, "compatible");
     assert.equal(qualityData.language, "en");
+    assert.equal(qualityData.playerBackend, "custom");
     const invalidQuality = await fetch(base + "/api/resolve", {
       method: "POST",
       headers: { cookie, origin: base, "content-type": "application/json" },

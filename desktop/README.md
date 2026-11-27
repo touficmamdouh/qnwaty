@@ -7,14 +7,14 @@ An independent local video library with Arabic and English interfaces, channel g
 Target: Linux Mint 22 / Ubuntu 24.04, x86_64. The desktop environment, glibc 2.39+, graphics/audio drivers and CA certificates come from the host. Electron 45.5.0, SQLite, yt-dlp, Deno, FFmpeg and Readex Pro are bundled.
 
 ```sh
-chmod +x Qanaaty-0.2.0-x86_64.AppImage
-./Qanaaty-0.2.0-x86_64.AppImage
+chmod +x Qanaaty-0.2.2-x86_64.AppImage
+./Qanaaty-0.2.2-x86_64.AppImage
 ```
 
 If FUSE is unavailable:
 
 ```sh
-./Qanaaty-0.2.0-x86_64.AppImage --appimage-extract-and-run
+./Qanaaty-0.2.2-x86_64.AppImage --appimage-extract-and-run
 ```
 
 Use the Language selector to switch between العربية and English. Data is normally under Electron's userData directory (`~/.config/Qanaaty/library` on this Linux target), separate from the application file. Keep that directory backed up. Removing or replacing the AppImage does not erase the library.
@@ -46,7 +46,7 @@ The bundled extractor may need updates when YouTube changes. Restricted or unava
 ## Verification and source
 
 ```sh
-./Qanaaty-0.2.0-x86_64.AppImage --appimage-extract-and-run --self-test
+./Qanaaty-0.2.2-x86_64.AppImage --appimage-extract-and-run --self-test
 npm run desktop:prepare
 npm run desktop:check
 npm run desktop:test
@@ -65,3 +65,10 @@ For locked tool downloads and the supported build environment, see [BUILD.md](BU
 Linux starts in **Older-device compatibility** mode. Electron hardware acceleration is disabled before its window starts, and online playback requests H.264/AAC at a default maximum of 360p. This avoids relying on GPU video paths that may show green or corrupted frames with older drivers; CPU usage may increase. Under Settings → Playback compatibility, you can choose hardware acceleration on supported devices. Close Qanaaty completely and reopen it after changing this setting. The choice stays on this computer and is separate from library exports and download quality. Existing AppImages also accept `--disable-gpu` as a temporary startup workaround.
 
 Default viewing quality is saved in Settings independently of download quality. The player can override the viewing-quality maximum for one video while retaining position and playback speed. Actual source resolution is shown when it is below the selected maximum; saved files keep their encoded quality.
+
+
+## Player selection
+
+YouTube is the default online player. In Settings → Player settings, choose **Qanaaty player** for independent playback. The next video you open uses that choice. Downloaded videos always use the local player. YouTube manages its own quality, speed and captions; the saved viewing-quality maximum applies only to Qanaaty’s independent player. The local streaming proxy follows up to three HTTPS redirects within Google’s video CDN, preserving byte ranges for seeking, and rejects redirects to other hosts.
+
+مشغل YouTube هو الافتراضي للإنترنت. من الإعدادات ← إعدادات المشغل اختر مشغل قنواتي الخاص للتشغيل المستقل. التغيير يُطبّق على الفيديو التالي. الفيديوهات المنزّلة تعمل محليًا دائمًا. جودة YouTube تُضبط من أدواته؛ إعداد الجودة المحفوظ يخص مشغل قنواتي.
