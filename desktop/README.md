@@ -1,0 +1,60 @@
+# قنواتي / Qanaaty for Linux
+
+An independent local video library with Arabic and English interfaces, channel groups, playlists, watch state, Takeout CSV imports, optional downloads and single-file transfer. No account or external server is required.
+
+## Run / التشغيل
+
+Target: Linux Mint 22 / Ubuntu 24.04, x86_64. The desktop environment, glibc 2.39+, graphics/audio drivers and CA certificates come from the host. Electron 45.5.0, SQLite, yt-dlp, Deno, FFmpeg and Readex Pro are bundled.
+
+```sh
+chmod +x Qanaaty-0.2.0-x86_64.AppImage
+./Qanaaty-0.2.0-x86_64.AppImage
+```
+
+If FUSE is unavailable:
+
+```sh
+./Qanaaty-0.2.0-x86_64.AppImage --appimage-extract-and-run
+```
+
+Use the Language selector to switch between العربية and English. Data is normally under Electron's userData directory (`~/.config/Qanaaty/library` on this Linux target), separate from the application file. Keep that directory backed up. Removing or replacing the AppImage does not erase the library.
+
+اختر العربية أو English من محدد اللغة. أضف قناة أو فيديو، أو استورد ملف الاشتراكات من Google Takeout بعد فك ضغطه. حدّث القنوات لجلب أحدث الفيديوهات. التنزيل اختياري لكل فيديو من نافذة المشغل، ويمكن متابعته وإلغاؤه وإعادة محاولته من شاشة التنزيلات. المكتبة والتنزيلات المكتملة تعمل بدون إنترنت؛ جلب الفيديوهات والتشغيل من YouTube يحتاجان اتصالًا.
+
+## إدارة المكتبة / Library management
+
+From Channels, **Unfollow** stops refreshes and keeps collected videos. **Trash channel and videos** moves the channel and its currently active videos to Trash. Video cards support individual deletion and selection of displayed search/filter results for bulk deletion. Trash supports restore and permanent deletion. Channel restore brings back only videos deleted in the same action; independently deleted videos stay in Trash. Refresh never brings trashed or permanently deleted videos back. Explicitly adding a video link again makes it visible.
+
+إلغاء المتابعة يحفظ المحتوى ويوقف تحديث القناة. حذف القناة ينقلها مع فيديوهاتها الحالية إلى السلة. يمكنك تحديد الفيديوهات المعروضة وحذفها دفعة واحدة، ثم استرجاعها من السلة أو حذفها نهائيًا. ما حُذف منفردًا لا يعود عند استرجاع القناة. الفيديوهات المنزّلة تظل قابلة للتشغيل والإزالة من شاشة التنزيلات حتى بعد حذفها من المكتبة.
+
+Files are kept by default. A separate unchecked option deletes affected downloaded files and cancels their downloads. File deletion cannot be undone from Trash. Local Storage reports completed and interrupted download sizes and provides explicit cleanup of failed/cancelled jobs. It does not delete unrelated files or safety backups.
+
+On the first upgrade from 0.1.x, the application creates `backups/library-before-0.2-*.sqlite` before migrating. Previously removed channels whose videos remain are recovered as **Unfollowed**. The video filter also exposes standalone/unfollowed content. Quit the old app before opening the new AppImage.
+
+## Transfer / نقل المكتبة
+
+In Settings, export a `.qanaaty` file with either library metadata only or completed downloaded media included. On the other device, run Qanaaty and import that file. Import merges with current data and verifies all included file checksums before changing the library. Existing download jobs are kept, including failed/cancelled jobs and their partial files; remove a stopped job explicitly in Downloads or Storage before importing its completed replacement. Keep the original until you have checked the restored library. Video archives can be large and need temporary free disk space during import. Exports from the prior web version (`qanaaty` JSON v1/v2) and extracted YouTube Takeout subscriptions CSV are supported. NewPipe's original database archive is not supported.
+
+من الإعدادات صدّر المكتبة وحدها أو مع الفيديوهات المنزّلة. انقل ملف `.qanaaty` الناتج للجهاز الآخر ثم استورده. الاستيراد يدمج البيانات ويحافظ على العناصر الحالية. التصدير لا يشمل الملفات الجزئية أو التنزيلات غير المكتملة.
+
+Exports made by 0.2 require 0.2 or newer, preserving trash and follow state. Old 0.1 archives still import. Import merges and keeps existing local follow/trash decisions. Safety backups stay on the original device and are not part of a portable export.
+
+Limits retained from the existing library: 200 channels for normal additions/imports, 100 groups and 100 playlists. Local archives allow up to 10,000 historical channel rows so migrated old content can be transferred intact. CSV files: 5 MB / 10,000 rows. JSON files: 100 MB. Portable archives: 100 GB. A refresh collects recent uploads, not the full channel archive. Internet playback selects a combined browser-compatible stream; available resolutions vary by video. Downloads may merge separate audio/video at up to the chosen maximum resolution. Captions are not yet imported into the independent player.
+
+The bundled extractor may need updates when YouTube changes. Restricted or unavailable videos can fail; failures preserve the library. Closing the application interrupts active downloads; reopen and retry interrupted items. Cancelled partial files are retained for retry until removed.
+
+## Verification and source
+
+```sh
+./Qanaaty-0.2.0-x86_64.AppImage --appimage-extract-and-run --self-test
+npm run desktop:prepare
+npm run desktop:check
+npm run desktop:test
+npm run desktop:package
+```
+
+Use `--server --data-dir /absolute/path` for an explicit local browser session; the printed bootstrap URL grants access only for that run. The service binds 127.0.0.1 on an ephemeral port and requires a per-run cookie. Do not publish that URL or expose the service through a public proxy.
+
+The runtime and tools were downloaded from official Electron, yt-dlp, Deno and AppImage releases, with packaged hashes recorded in `build-info.json`. FFmpeg/shared libraries are from the target Ubuntu distribution. Licenses are included under `usr/share/doc` in the image. This application is independent of YouTube and NewPipe.
+
+For locked tool downloads and the supported build environment, see [BUILD.md](BUILD.md).

@@ -51,13 +51,14 @@ export function createBackup(state: LibraryState): Backup {
     parts: partsFor(state),
   };
 }
-export function prepareImport(raw: unknown): Part[] {
+export function prepareImport(raw: unknown, channelLimit = 200): Part[] {
   if (!raw || typeof raw !== "object")
     throw new AppError("ملف النسخة غير صالح.");
   const source = raw as Record<string, unknown>;
   if (source.format !== "qanaaty")
     throw new AppError("اختر نسخة مُصدّرة من قنواتي.");
-  if (source.version === 1) return partsFor(validateImport(raw, true));
+  if (source.version === 1)
+    return partsFor(validateImport(raw, true, channelLimit));
   if (
     source.version !== 2 ||
     !Array.isArray(source.parts) ||
@@ -67,6 +68,6 @@ export function prepareImport(raw: unknown): Part[] {
   return source.parts.map((value) => ({
     format: "qanaaty",
     version: 1,
-    ...validateImport(value),
+    ...validateImport(value, false, channelLimit),
   }));
 }

@@ -1,0 +1,10 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "paths": { "electron": ["./cache/electron-package/package/electron.d.ts"] },
+    "incremental": false
+  },
+  "include": ["*.ts", "*.tsx"],
+  "exclude": ["cache", "dist", "release", "Qanaaty.AppDir", "test-data"]
+}

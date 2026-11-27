@@ -1,0 +1,64 @@
+{
+  "electron": "45.5.0",
+  "yt-dlp": "2026.11.23",
+  "deno": "2.9.8",
+  "target": "Ubuntu 24.04 / Mint 22 x86_64",
+  "artifacts": [
+    {
+      "name": "electron.zip",
+      "url": "https://github.com/electron/electron/releases/download/v45.5.0/electron-v45.5.0-linux-x64.zip",
+      "sha256": "36b44cd0c3d355ee74557bea2353e4539f96e1a09733a52a052bd093134a6142",
+      "kind": "zip",
+      "destination": "electron"
+    },
+    {
+      "name": "electron-45.5.0.tgz",
+      "url": "https://registry.npmjs.org/electron/-/electron-45.5.0.tgz",
+      "sha256": "a35637ce8bce2b1535f4be3dd33d96aad887318e9f00d76b928ccaf02defe9ff",
+      "kind": "tgz",
+      "destination": "electron-package"
+    },
+    {
+      "name": "yt-dlp",
+      "url": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.11.23/yt-dlp_linux",
+      "sha256": "249ddb058234276bc449b9cd9492aad9f133bda5923c61a9e39983ae114ef17d",
+      "kind": "binary",
+      "destination": "tools/yt-dlp"
+    },
+    {
+      "name": "deno.zip",
+      "url": "https://github.com/denoland/deno/releases/download/v2.9.8/deno-x86_64-unknown-linux-gnu.zip",
+      "sha256": "e890975bc2549807bbcc0b584ffafda72cc7c93349dd99c80483dd784f6c4609",
+      "kind": "zip",
+      "destination": "tools"
+    },
+    {
+      "name": "runtime-x86_64",
+      "url": "https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-x86_64",
+      "sha256": "617aa77314d57c8b8e4fae9c3f0b35af7b30d5529cb69e98f64f92510ed98a46",
+      "kind": "binary",
+      "destination": "runtime-x86_64"
+    },
+    {
+      "name": "yt-dlp-LICENSE",
+      "url": "https://raw.githubusercontent.com/yt-dlp/yt-dlp/2026.11.23/LICENSE",
+      "sha256": "7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c",
+      "kind": "file",
+      "destination": "yt-dlp-LICENSE"
+    },
+    {
+      "name": "deno-LICENSE",
+      "url": "https://raw.githubusercontent.com/denoland/deno/v2.9.8/LICENSE.md",
+      "sha256": "f62497fffecc0852960c8d3e6934b9db86d16396e9b604072e923892cae3a588",
+      "kind": "file",
+      "destination": "deno-LICENSE"
+    },
+    {
+      "name": "appimage-LICENSE",
+      "url": "https://raw.githubusercontent.com/AppImage/type2-runtime/fedfad51acc2860b2916a1eef32ba4a500ff31ef/LICENSE",
+      "sha256": "aa154fc9070614bbe7921f89db11efd1dba7a1f3a41685958110e2230f9c0ca1",
+      "kind": "file",
+      "destination": "appimage-LICENSE"
+    }
+  ]
+}

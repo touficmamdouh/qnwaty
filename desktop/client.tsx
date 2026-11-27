@@ -1,0 +1,1569 @@
+import React, { useState, useEffect, useRef, useMemo } from "react";
+import type { ReactNode, FormEvent } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  Play,
+  Plus,
+  Download,
+  Folder,
+  Settings,
+  Video as VideoIcon,
+  Clock,
+  Check,
+  RefreshCw,
+  Menu,
+  X,
+  Pencil,
+  Trash2,
+  ListVideo,
+} from "lucide-react";
+import { dictionary } from "./i18n";
+import type { Language, Key } from "./i18n";
+import type { LibraryState, Video, Channel } from "../lib/types";
+import type { Download as DownloadJob } from "./store";
+import { createBackup, prepareImport } from "../lib/backup";
+import {
+  parseSubscriptionsCsv,
+  prepareSubscriptionImport,
+} from "../lib/subscriptions";
+import "../app/fonts.css";
+import "./style.css";
+import { EMPTY_MANAGEMENT } from "./management-types";
+import type { ManagementState } from "./management-types";
+import type { StorageInfo } from "./storage";
+import {
+  SelectionToolbar,
+  TrashPanel,
+  StoragePanel,
+  ManagementDetails,
+} from "./management-ui";
+import type { ManagementAction } from "./management-ui";
+const EMPTY: LibraryState = {
+  channels: [],
+  videos: [],
+  groups: [],
+  playlists: [],
+  memberships: [],
+  entries: [],
+};
+type View = {
+  kind:
+    | "all"
+    | "channels"
+    | "later"
+    | "watched"
+    | "downloads"
+    | "settings"
+    | "trash"
+    | "storage"
+    | "group"
+    | "playlist";
+  id?: string;
+};
+type Modal =
+  | ManagementAction
+  | { kind: "add"; entity: "channel" | "video" | "group" | "playlist" }
+  | { kind: "rename"; entity: "group" | "playlist"; id: string; name: string }
+  | { kind: "confirm"; command: Record<string, unknown>; download?: boolean }
+  | { kind: "groups"; channel: Channel }
+  | { kind: "play"; video: Video };
+function App() {
+  const [lang, setLang] = useState<Language>(() => {
+      try {
+        return localStorage.getItem("qanaaty-language") === "en" ? "en" : "ar";
+      } catch {
+        return "ar";
+      }
+    }),
+    t = dictionary(lang);
+  const [state, setState] = useState(EMPTY),
+    [loaded, setLoaded] = useState(false),
+    [busy, setBusy] = useState(false),
+    [notice, setNotice] = useState(""),
+    [error, setError] = useState("");
+  const [view, setView] = useState<View>({ kind: "all" }),
+    [query, setQuery] = useState(""),
+    [channel, setChannel] = useState("all"),
+    [order, setOrder] = useState("newest"),
+    [unwatched, setUnwatched] = useState(false),
+    [list, setList] = useState(false),
+    [menu, setMenu] = useState(false);
+  const [management, setManagement] =
+      useState<ManagementState>(EMPTY_MANAGEMENT),
+    [storage, setStorage] = useState<StorageInfo | null>(null),
+    [selection, setSelection] = useState<string[]>([]),
+    [removeFiles, setRemoveFiles] = useState(false),
+    [channelStatus, setChannelStatus] = useState("all");
+  const [jobs, setJobs] = useState<(DownloadJob & { video: Video })[]>([]),
+    [modal, setModal] = useState<Modal | null>(null),
+    [input, setInput] = useState(""),
+    [selected, setSelected] = useState<string[]>([]),
+    [modalError, setModalError] = useState(""),
+    [csv, setCsv] = useState<ReturnType<typeof parseSubscriptionsCsv> | null>(
+      null,
+    );
+  const [quality, setQuality] = useState(720),
+    [network, setNetwork] = useState(navigator.onLine),
+    dialog = useRef<HTMLDialogElement>(null),
+    lock = useRef(false),
+    retryAction = useRef<(() => Promise<unknown>) | null>(null),
+    fileToken = useRef(0),
+    upload = useRef<HTMLInputElement>(null);
+  const n = (v: number) => v.toLocaleString(lang === "ar" ? "ar-EG" : "en-US");
+  useEffect(() => {
+    document.documentElement.lang = lang;
+    document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
+    document.title = t.title;
+    try {
+      localStorage.setItem("qanaaty-language", lang);
+    } catch {}
+  }, [lang]);
+  async function api(path: string, body?: unknown): Promise<any> {
+    const r = await fetch(path, {
+      ...(body !== undefined
+        ? {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-Language": lang },
+            body: JSON.stringify(body),
+          }
+        : { headers: { "X-Language": lang } }),
+    });
+    const data = (await r.json()) as any;
+    if (!r.ok) throw new Error(data.error ?? t.error);
+    return data;
+  }
+  async function load() {
+    const data = await api("/api/library");
+    setState(data.state);
+    setManagement(data.management ?? EMPTY_MANAGEMENT);
+    setLoaded(true);
+  }
+  async function run(
+    action: () => Promise<unknown>,
+    success = t.saved,
+    close = false,
+  ) {
+    if (lock.current) return;
+    lock.current = true;
+    retryAction.current = action;
+    setBusy(true);
+    setError("");
+    setModalError("");
+    setNotice("");
+    try {
+      await action();
+      setNotice(success);
+      if (close) setModal(null);
+    } catch (e) {
+      const text =
+        lang === "ar" && e instanceof Error && /[\u0600-\u06ff]/.test(e.message)
+          ? e.message
+          : t.error;
+      setError(text);
+      setModalError(text);
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  }
+  async function mutate(command: Record<string, unknown>) {
+    const data = await api("/api/library", command);
+    setState(data.state);
+    setManagement(data.management ?? EMPTY_MANAGEMENT);
+    if (data.warnings?.length) setError(t.upstream);
+    if (data.fileRemovalFailures) setError(t.fileRemovalFailure);
+    setSelection([]);
+    return data;
+  }
+  async function poll() {
+    try {
+      setJobs((await api("/api/downloads")).downloads);
+    } catch {}
+  }
+  useEffect(() => {
+    void run(load, "");
+    void api("/api/preferences")
+      .then((data) => {
+        if (data.language === "ar" || data.language === "en")
+          setLang(data.language);
+      })
+      .catch(() => {});
+    void poll();
+    const timer = setInterval(() => void poll(), 2000);
+    const online = () => setNetwork(navigator.onLine);
+    window.addEventListener("online", online);
+    window.addEventListener("offline", online);
+    return () => {
+      clearInterval(timer);
+      fileToken.current++;
+      window.removeEventListener("online", online);
+      window.removeEventListener("offline", online);
+    };
+  }, []);
+  useEffect(() => {
+    if (modal && !dialog.current?.open) dialog.current?.showModal();
+    else if (!modal && dialog.current?.open) dialog.current.close();
+  }, [modal]);
+  function open(next: Modal) {
+    setInput(next.kind === "rename" ? next.name : "");
+    setModalError("");
+    setSelected(
+      next.kind === "groups"
+        ? state.memberships
+            .filter((m) => m.channelId === next.channel.id)
+            .map((m) => m.groupId)
+        : [],
+    );
+    setRemoveFiles(false);
+    setModal(next);
+  }
+  function navigate(next: View) {
+    setView(next);
+    setSelection([]);
+    setChannelStatus("all");
+    if (next.kind === "storage") void run(loadStorage, "");
+    setQuery("");
+    setChannel("all");
+    setUnwatched(false);
+    setMenu(false);
+    setCsv(null);
+  }
+  async function refresh() {
+    await run(async () => {
+      const followed = state.channels.filter(
+        (c) => management.channels[c.id] === "followed",
+      );
+      for (let i = 0; i < followed.length; i += 3)
+        await mutate({
+          type: "refresh",
+          ids: followed.slice(i, i + 3).map((c) => c.id),
+          force: true,
+        });
+    });
+  }
+  async function download(video: Video) {
+    await api("/api/downloads", { action: "add", id: video.id, quality });
+    await poll();
+    setNotice(t.finishDownload);
+  }
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!modal) return;
+    await run(
+      async () => {
+        if (modal.kind === "add")
+          await mutate(
+            modal.entity === "channel" || modal.entity === "video"
+              ? { type: `${modal.entity}.add`, input }
+              : { type: `${modal.entity}.create`, name: input },
+          );
+        else if (modal.kind === "rename")
+          await mutate({
+            type: `${modal.entity}.rename`,
+            id: modal.id,
+            name: input,
+          });
+        else if (modal.kind === "groups")
+          await mutate({
+            type: "channel.groups",
+            id: modal.channel.id,
+            groupIds: selected,
+          });
+        else if (modal.kind === "management") {
+          if (modal.action === "clean") {
+            setStorage(
+              await api("/api/storage", {
+                action: "clean-stopped",
+                ids: modal.ids,
+              }),
+            );
+          } else
+            await mutate({
+              type:
+                modal.action === "trash"
+                  ? `${modal.entity}.trash`
+                  : "trash.purge",
+              kind: modal.entity,
+              id: modal.ids[0],
+              ids: modal.ids,
+              removeFiles,
+            });
+          await poll();
+        } else if (modal.kind === "confirm") {
+          if (modal.download) {
+            await api("/api/downloads", modal.command);
+            await poll();
+          } else {
+            await mutate(modal.command);
+            if (
+              modal.command.type === "group.delete" ||
+              modal.command.type === "playlist.delete"
+            )
+              navigate({ kind: "all" });
+          }
+        }
+      },
+      t.saved,
+      true,
+    );
+  }
+  async function importFile(file?: File) {
+    const token = ++fileToken.current;
+    setCsv(null);
+    setError("");
+    if (!file) return;
+    await run(
+      async () => {
+        if (file.name.toLowerCase().endsWith(".csv")) {
+          if (file.size > 5_000_000) throw new Error(t.csvError);
+          const parsed = parseSubscriptionsCsv(await file.text());
+          if (token === fileToken.current) setCsv(parsed);
+          return;
+        }
+        if (file.name.toLowerCase().endsWith(".qanaaty")) {
+          if (file.size > 100_000_000_000) throw new Error(t.fileLimit);
+          const r = await fetch("/api/portable", {
+            method: "POST",
+            headers: { "Content-Type": "application/octet-stream" },
+            body: file,
+          });
+          if (!r.ok) throw new Error(((await r.json()) as any).error);
+          await load();
+          await poll();
+        } else if (file.name.toLowerCase().endsWith(".json")) {
+          if (file.size > 100_000_000) throw new Error(t.fileLimit);
+          const parts = prepareImport(JSON.parse(await file.text()));
+          for (const part of parts)
+            await mutate({ type: "import", data: part });
+        } else throw new Error(t.importHelp);
+      },
+      file.name.toLowerCase().endsWith(".csv") ? "" : t.importSuccess,
+    );
+    if (upload.current) upload.current.value = "";
+  }
+  const csvPlan = useMemo(() => {
+    if (!csv) return null;
+    try {
+      return {
+        plan: prepareSubscriptionImport(csv.channels, state.channels),
+        error: "",
+      };
+    } catch (e) {
+      return {
+        plan: null,
+        error: lang === "en" ? t.csvError : (e as Error).message,
+      };
+    }
+  }, [csv, state.channels, lang]);
+  const title =
+    view.kind === "group"
+      ? state.groups.find((g) => g.id === view.id)?.name
+      : view.kind === "playlist"
+        ? state.playlists.find((p) => p.id === view.id)?.name
+        : t[view.kind];
+  const videos = useMemo(() => {
+    let items = state.videos.filter(
+      (v) =>
+        (view.kind !== "later" || v.watchLater) &&
+        (view.kind !== "watched" || v.watched) &&
+        (!unwatched || !v.watched) &&
+        (channel === "all" ||
+          (channel === "unfollowed"
+            ? !v.channelId || management.channels[v.channelId] !== "followed"
+            : v.channelId === channel)),
+    );
+    if (view.kind === "group") {
+      const ids = new Set(
+        state.memberships
+          .filter((m) => m.groupId === view.id)
+          .map((m) => m.channelId),
+      );
+      items = items.filter((v) => v.channelId && ids.has(v.channelId));
+    }
+    if (view.kind === "playlist") {
+      const entries = state.entries.filter((e) => e.playlistId === view.id);
+      items = items.filter((v) => entries.some((e) => e.videoId === v.id));
+    }
+    items = items.filter((v) =>
+      `${v.title} ${v.channelTitle}`
+        .toLocaleLowerCase()
+        .includes(query.toLocaleLowerCase()),
+    );
+    return items.sort((a, b) =>
+      order === "title"
+        ? a.title.localeCompare(b.title, lang)
+        : view.kind === "playlist"
+          ? (state.entries.find(
+              (e) => e.videoId === a.id && e.playlistId === view.id,
+            )?.position ?? 0) -
+            (state.entries.find(
+              (e) => e.videoId === b.id && e.playlistId === view.id,
+            )?.position ?? 0)
+          : (order === "oldest" ? 1 : -1) *
+            a.publishedAt.localeCompare(b.publishedAt),
+    );
+  }, [state, view, query, channel, order, unwatched, lang, management]);
+  useEffect(() => {
+    setSelection([]);
+  }, [query, channel, unwatched, order]);
+  async function loadStorage() {
+    setStorage(await api("/api/storage"));
+  }
+  const affectedIds =
+    modal?.kind !== "management"
+      ? []
+      : modal.entity === "video"
+        ? modal.ids
+        : modal.action === "trash"
+          ? state.videos
+              .filter((v) => v.channelId && modal.ids.includes(v.channelId))
+              .map((v) => v.id)
+          : management.trash.channels
+              .filter((c) => modal.ids.includes(c.id))
+              .flatMap((c) => c.videoIds);
+  const affectedJobs = jobs.filter((j) => affectedIds.includes(j.id));
+  async function move(video: Video, direction: number) {
+    const index = videos.findIndex((v) => v.id === video.id),
+      target = videos[index + direction];
+    if (!target) return;
+    await run(() =>
+      mutate({
+        type: "playlist.swap",
+        playlistId: view.id,
+        firstId: video.id,
+        secondId: target.id,
+      }),
+    );
+  }
+  const navItems: [View["kind"], ReactNode, Key][] = [
+    ["all", <VideoIcon />, "all"],
+    ["channels", <Folder />, "channels"],
+    ["later", <Clock />, "later"],
+    ["watched", <Check />, "watched"],
+    ["downloads", <Download />, "downloads"],
+    ["trash", <Trash2 />, "trash"],
+    ["storage", <Folder />, "storage"],
+  ];
+  const addList = (entity: "group" | "playlist") =>
+    open({ kind: "add", entity });
+  return (
+    <div className="desktop-app">
+      <a className="skip" href="#content">
+        {t.skip}
+      </a>
+      <aside className={menu ? "sidebar expanded" : "sidebar"}>
+        <div className="brand">
+          <strong>
+            {t.brand}
+            <span>.</span>
+          </strong>
+          <p>{t.tagline}</p>
+        </div>
+        <nav aria-label={t.menu}>
+          {navItems.map(([kind, icon, key]) => (
+            <button
+              key={kind}
+              className={view.kind === kind ? "active" : ""}
+              onClick={() => navigate({ kind })}
+            >
+              {icon}
+              <span>{t[key]}</span>
+              {kind === "downloads" && <small>{n(jobs.length)}</small>}
+            </button>
+          ))}
+        </nav>
+        {(["group", "playlist"] as const).map((entity) => (
+          <section key={entity} className="side-section">
+            <div className="side-heading">
+              <h2>{entity === "group" ? t.groups : t.playlists}</h2>
+              <button
+                aria-label={
+                  entity === "group" ? t.createGroup : t.createPlaylist
+                }
+                disabled={busy}
+                onClick={() => addList(entity)}
+              >
+                <Plus />
+              </button>
+            </div>
+            <nav aria-label={entity === "group" ? t.groups : t.playlists}>
+              {(entity === "group" ? state.groups : state.playlists).map(
+                (item) => (
+                  <div key={item.id} className="side-item">
+                    <button
+                      className={
+                        view.kind === entity && view.id === item.id
+                          ? "active"
+                          : ""
+                      }
+                      onClick={() => navigate({ kind: entity, id: item.id })}
+                    >
+                      {entity === "group" ? <Folder /> : <ListVideo />}
+                      <span dir="auto">{item.name}</span>
+                    </button>
+                    <button
+                      className="mini"
+                      aria-label={`${t.rename}: ${item.name}`}
+                      onClick={() =>
+                        open({
+                          kind: "rename",
+                          entity,
+                          id: item.id,
+                          name: item.name,
+                        })
+                      }
+                    >
+                      <Pencil />
+                    </button>
+                    <button
+                      className="mini"
+                      aria-label={`${t.remove}: ${item.name}`}
+                      onClick={() =>
+                        open({
+                          kind: "confirm",
+                          command: { type: `${entity}.delete`, id: item.id },
+                        })
+                      }
+                    >
+                      <Trash2 />
+                    </button>
+                  </div>
+                ),
+              )}
+            </nav>
+          </section>
+        ))}
+        <button
+          className={
+            view.kind === "settings" ? "settings-link active" : "settings-link"
+          }
+          onClick={() => navigate({ kind: "settings" })}
+        >
+          <Settings />
+          {t.settings}
+        </button>
+        <p className="version">{t.version}</p>
+      </aside>
+      <div className="workspace">
+        <header className="topbar">
+          <button
+            className="mobile-menu"
+            aria-label={t.menu}
+            aria-expanded={menu}
+            onClick={() => setMenu(!menu)}
+          >
+            <Menu />
+          </button>
+          <span>{t.tagline}</span>
+          <label className="locale">
+            <span>{t.language}</span>
+            <select
+              aria-label={t.language}
+              value={lang}
+              onChange={(e) => {
+                setLang(e.target.value as Language);
+                void api("/api/preferences", {
+                  language: e.target.value,
+                }).catch(() => setError(t.error));
+                setError("");
+                setNotice("");
+              }}
+            >
+              <option value="ar">العربية</option>
+              <option value="en">English</option>
+            </select>
+          </label>
+        </header>
+        <main>
+          <div className="page-heading">
+            <div>
+              <p className="eyebrow">{t.about}</p>
+              <h1 id="content" tabIndex={-1} dir="auto">
+                {title}
+              </h1>
+            </div>
+            <div className="actions">
+              <button
+                disabled={busy}
+                onClick={() => open({ kind: "add", entity: "video" })}
+              >
+                {t.addVideo}
+              </button>
+              <button
+                className="primary"
+                disabled={busy}
+                onClick={() => open({ kind: "add", entity: "channel" })}
+              >
+                <Plus />
+                {t.addChannel}
+              </button>
+            </div>
+          </div>
+          {!network && <p className="banner">{t.noNetwork}</p>}
+          <div role="status">
+            {notice && <p className="banner">{notice}</p>}
+          </div>
+          <div role="alert">
+            {error && (
+              <p className="banner error">
+                {error}
+                <button
+                  onClick={() => void run(retryAction.current ?? load, "")}
+                >
+                  {t.retry}
+                </button>
+              </p>
+            )}
+          </div>
+          {busy && (
+            <p className="busy">
+              <progress aria-label={t.working} />
+              {t.working}
+            </p>
+          )}
+          {view.kind === "settings" ? (
+            <div className="settings-page">
+              <section>
+                <h2>{t.storage}</h2>
+                <p>{t.localNote}</p>
+                <p>{t.limit}</p>
+              </section>
+              <section>
+                <h2>{t.transfer}</h2>
+                <p>{t.exportNote}</p>
+                <div className="actions">
+                  <a className="button" href="/api/portable?media=0" download>
+                    {t.export}
+                  </a>
+                  <a className="button" href="/api/portable?media=1" download>
+                    {t.exportMedia}
+                  </a>
+                </div>
+                <label htmlFor="import-file">{t.import}</label>
+                <p id="import-help">{t.importHelp}</p>
+                <input
+                  ref={upload}
+                  id="import-file"
+                  type="file"
+                  accept=".csv,.json,.qanaaty"
+                  disabled={busy}
+                  aria-describedby="import-help"
+                  onChange={(e) => void importFile(e.target.files?.[0])}
+                />
+                {csv && csvPlan && (
+                  <div className="preview">
+                    <p>
+                      {n(csv.channels.length)} {t.importReady} ·{" "}
+                      {n(csvPlan.plan?.existingCount ?? 0)} {t.existing} ·{" "}
+                      {n(csv.duplicateCount)} {t.duplicate} ·{" "}
+                      {n(csv.issues.length)} {t.invalid}
+                    </p>
+                    <ul>
+                      {csv.channels.slice(0, 8).map((c) => (
+                        <li key={c.id} dir="auto">
+                          {c.title}
+                        </li>
+                      ))}
+                    </ul>
+                    {csvPlan.error ? (
+                      <p className="error">{csvPlan.error}</p>
+                    ) : csvPlan.plan?.data.channels.length ? (
+                      <button
+                        className="primary"
+                        disabled={busy}
+                        onClick={() =>
+                          void run(async () => {
+                            await mutate({
+                              type: "import",
+                              data: csvPlan.plan!.data,
+                            });
+                            setCsv(null);
+                          }, t.importSuccess)
+                        }
+                      >
+                        {t.importChannels} (
+                        {n(csvPlan.plan.data.channels.length)})
+                      </button>
+                    ) : (
+                      <p>{t.nothingNew}</p>
+                    )}
+                  </div>
+                )}
+              </section>
+              <section>
+                <h2>{t.takeout}</h2>
+                <p>{t.takeoutHelp}</p>
+                <a
+                  href="https://takeout.google.com/takeout/custom/youtube"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Google Takeout
+                </a>
+              </section>
+              <section>
+                <h2>{t.updateTools}</h2>
+                <p>{t.toolNote}</p>
+                <p>{t.refreshNote}</p>
+              </section>
+            </div>
+          ) : view.kind === "trash" ? (
+            <TrashPanel
+              management={management}
+              lang={lang}
+              busy={busy}
+              confirm={open}
+              restore={(entity, ids) =>
+                void run(() =>
+                  mutate({ type: "trash.restore", kind: entity, ids }),
+                )
+              }
+            />
+          ) : view.kind === "storage" ? (
+            <StoragePanel
+              data={storage}
+              lang={lang}
+              busy={busy}
+              refresh={() => void run(loadStorage, "")}
+              openFolder={(kind) =>
+                void run(
+                  () => api("/api/storage", { action: "open", kind }),
+                  "",
+                )
+              }
+              clean={() =>
+                storage &&
+                open({
+                  kind: "management",
+                  action: "clean",
+                  entity: "video",
+                  ids: storage.stoppedIds,
+                })
+              }
+            />
+          ) : view.kind === "downloads" ? (
+            <>
+              <p className="subtext">{t.downloadNote}</p>
+              {!jobs.length ? (
+                <Empty title={t.noDownloads} text={t.noDownloadsText} />
+              ) : (
+                <ul className="download-list">
+                  {jobs.map((job) => (
+                    <li key={job.id}>
+                      <div>
+                        <h2 dir="auto">{job.title}</h2>
+                        <p>
+                          {t[job.status as Key] ?? job.status} · {job.quality}p{" "}
+                          {job.bytes
+                            ? `· ${(job.bytes / 1048576).toFixed(1)} MB`
+                            : ""}
+                        </p>
+                        {job.status === "running" && (
+                          <progress
+                            max={100}
+                            value={job.progress}
+                            aria-label={`${t.download}: ${job.title}`}
+                          />
+                        )}{" "}
+                        {job.error && (
+                          <p className="error">{t.downloadError}</p>
+                        )}
+                      </div>
+                      <div className="actions">
+                        {job.status === "complete" ? (
+                          <>
+                            <button
+                              onClick={() => {
+                                open({ kind: "play", video: job.video });
+                              }}
+                            >
+                              <Play />
+                              {t.play}
+                            </button>
+                            <button
+                              onClick={() =>
+                                open({
+                                  kind: "confirm",
+                                  command: { action: "remove", id: job.id },
+                                  download: true,
+                                })
+                              }
+                            >
+                              {t.remove}
+                            </button>
+                          </>
+                        ) : ["running", "queued"].includes(job.status) ? (
+                          <button
+                            onClick={() =>
+                              void run(async () => {
+                                await api("/api/downloads", {
+                                  action: "cancel",
+                                  id: job.id,
+                                });
+                                await poll();
+                              })
+                            }
+                          >
+                            {t.cancel}
+                          </button>
+                        ) : (
+                          <>
+                            <button
+                              onClick={() =>
+                                void run(async () => {
+                                  await api("/api/downloads", {
+                                    action: "add",
+                                    id: job.id,
+                                    quality: job.quality,
+                                  });
+                                  await poll();
+                                })
+                              }
+                            >
+                              {t.retry}
+                            </button>
+                            <button
+                              onClick={() =>
+                                open({
+                                  kind: "confirm",
+                                  command: { action: "remove", id: job.id },
+                                  download: true,
+                                })
+                              }
+                            >
+                              {t.remove}
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
+          ) : (
+            <>
+              <div className="library-stats">
+                <span>
+                  {n(state.channels.length)} {t.channelCount}
+                </span>
+                <span>
+                  {n(state.videos.length)} {t.videos}
+                </span>
+              </div>
+              <div className="filters">
+                <label className="search">
+                  <span>{t.search}</span>
+                  <input
+                    type="search"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    autoCapitalize="none"
+                    spellCheck={false}
+                  />
+                </label>
+                {view.kind !== "channels" && (
+                  <>
+                    <label>
+                      <span>{t.channels}</span>
+                      <select
+                        value={channel}
+                        onChange={(e) => setChannel(e.target.value)}
+                      >
+                        <option value="all">{t.allChannels}</option>
+                        <option value="unfollowed">{t.unfollowedVideos}</option>
+                        {state.channels.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.title}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      <span>{t.byTitle}</span>
+                      <select
+                        value={order}
+                        onChange={(e) => setOrder(e.target.value)}
+                      >
+                        <option value="newest">{t.newest}</option>
+                        <option value="oldest">{t.oldest}</option>
+                        <option value="title">{t.byTitle}</option>
+                      </select>
+                    </label>
+                  </>
+                )}
+                <button
+                  disabled={
+                    busy ||
+                    !state.channels.some(
+                      (c) => management.channels[c.id] === "followed",
+                    )
+                  }
+                  onClick={() => void refresh()}
+                >
+                  <RefreshCw />
+                  {t.refresh}
+                </button>
+              </div>
+              {view.kind === "channels" ? (
+                <>
+                  <p className="subtext">{t.unfollowNote}</p>
+                  <label className="status-filter" htmlFor="channel-status">
+                    {t.channelStatus}
+                    <select
+                      id="channel-status"
+                      value={channelStatus}
+                      onChange={(e) => setChannelStatus(e.target.value)}
+                    >
+                      <option value="all">{t.allStatuses}</option>
+                      <option value="followed">{t.followed}</option>
+                      <option value="unfollowed">{t.unfollowed}</option>
+                    </select>
+                  </label>
+                  <div className="channel-list">
+                    {state.channels
+                      .filter(
+                        (c) =>
+                          c.title.toLowerCase().includes(query.toLowerCase()) &&
+                          (channelStatus === "all" ||
+                            management.channels[c.id] === channelStatus),
+                      )
+                      .map((c) => (
+                        <article key={c.id}>
+                          <div>
+                            <h2 dir="auto">{c.title}</h2>
+                            <p className="channel-mode">
+                              {management.channels[c.id] === "unfollowed"
+                                ? t.unfollowed
+                                : t.followed}
+                            </p>
+                            <p>
+                              {n(
+                                state.videos.filter((v) => v.channelId === c.id)
+                                  .length,
+                              )}{" "}
+                              {t.videos} ·{" "}
+                              {c.lastFetched
+                                ? new Date(c.lastFetched).toLocaleDateString(
+                                    lang,
+                                  )
+                                : t.notUpdated}
+                            </p>
+                          </div>
+                          <div className="actions">
+                            <button
+                              onClick={() => {
+                                navigate({ kind: "all" });
+                                setChannel(c.id);
+                              }}
+                            >
+                              {t.videos}
+                            </button>
+                            <button
+                              onClick={() =>
+                                open({ kind: "groups", channel: c })
+                              }
+                            >
+                              {t.groups}
+                            </button>
+                            <button
+                              disabled={busy}
+                              onClick={() =>
+                                void run(() =>
+                                  mutate({
+                                    type:
+                                      management.channels[c.id] === "followed"
+                                        ? "channel.unfollow"
+                                        : "channel.follow",
+                                    id: c.id,
+                                  }),
+                                )
+                              }
+                            >
+                              {management.channels[c.id] === "followed"
+                                ? t.unfollow
+                                : t.follow}
+                            </button>
+                            <button
+                              disabled={busy}
+                              aria-label={`${t.trashChannel}: ${c.title}`}
+                              onClick={() =>
+                                open({
+                                  kind: "management",
+                                  action: "trash",
+                                  entity: "channel",
+                                  ids: [c.id],
+                                  title: c.title,
+                                })
+                              }
+                            >
+                              <Trash2 />
+                            </button>
+                          </div>
+                        </article>
+                      ))}
+                    {!state.channels.filter(
+                      (c) =>
+                        c.title.toLowerCase().includes(query.toLowerCase()) &&
+                        (channelStatus === "all" ||
+                          management.channels[c.id] === channelStatus),
+                    ).length && (
+                      <Empty
+                        title={state.channels.length ? t.noResults : t.empty}
+                        text={
+                          state.channels.length ? t.noResultsText : t.emptyText
+                        }
+                      />
+                    )}
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="display-options">
+                    <span>
+                      {n(videos.length)} {t.videos}
+                    </span>
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={unwatched}
+                        onChange={(e) => setUnwatched(e.target.checked)}
+                      />
+                      {t.unwatched}
+                    </label>
+                    <button aria-pressed={!list} onClick={() => setList(false)}>
+                      {t.grid}
+                    </button>
+                    <button aria-pressed={list} onClick={() => setList(true)}>
+                      {t.list}
+                    </button>
+                  </div>
+                  <SelectionToolbar
+                    ids={videos.map((v) => v.id)}
+                    selected={selection}
+                    setSelected={setSelection}
+                    busy={busy}
+                    lang={lang}
+                    onTrash={(ids) =>
+                      open({
+                        kind: "management",
+                        action: "trash",
+                        entity: "video",
+                        ids,
+                      })
+                    }
+                  />
+                  {!loaded ? (
+                    <Empty title={t.loading} text="" />
+                  ) : !videos.length ? (
+                    <Empty
+                      title={state.videos.length ? t.noResults : t.empty}
+                      text={state.videos.length ? t.noResultsText : t.emptyText}
+                    />
+                  ) : (
+                    <ul className={list ? "video-grid list" : "video-grid"}>
+                      {videos.map((video) => (
+                        <li key={video.id} className="video-card">
+                          <button
+                            className="thumbnail"
+                            aria-label={`${t.play}: ${video.title}`}
+                            onClick={() => open({ kind: "play", video })}
+                          >
+                            <img
+                              src={`https://i.ytimg.com/vi/${video.id}/hqdefault.jpg`}
+                              alt=""
+                              loading="lazy"
+                              width={480}
+                              height={270}
+                            />
+                            <span>
+                              <Play fill="currentColor" />
+                            </span>
+                            {jobs.some(
+                              (j) =>
+                                j.id === video.id && j.status === "complete",
+                            ) && <small>{t.offline}</small>}
+                          </button>
+                          <div className="video-content">
+                            <label
+                              className="video-select"
+                              htmlFor={`select-${video.id}`}
+                            >
+                              <input
+                                id={`select-${video.id}`}
+                                type="checkbox"
+                                checked={selection.includes(video.id)}
+                                disabled={busy}
+                                onChange={(e) =>
+                                  setSelection(
+                                    e.target.checked
+                                      ? [...selection, video.id]
+                                      : selection.filter(
+                                          (id) => id !== video.id,
+                                        ),
+                                  )
+                                }
+                              />
+                              <span>
+                                {t.selectVideo}
+                                <span className="sr-only">: {video.title}</span>
+                              </span>
+                            </label>
+                            <h2>
+                              <button
+                                dir="auto"
+                                onClick={() => open({ kind: "play", video })}
+                              >
+                                {video.title}
+                              </button>
+                            </h2>
+                            <p dir="auto">{video.channelTitle}</p>
+                            <time dateTime={video.publishedAt}>
+                              {new Date(video.publishedAt).toLocaleDateString(
+                                lang,
+                                {
+                                  year: "numeric",
+                                  month: "short",
+                                  day: "numeric",
+                                },
+                              )}
+                            </time>
+                            <div className="video-actions">
+                              <button
+                                disabled={busy}
+                                aria-label={`${t.trashAction}: ${video.title}`}
+                                onClick={() =>
+                                  open({
+                                    kind: "management",
+                                    action: "trash",
+                                    entity: "video",
+                                    ids: [video.id],
+                                    title: video.title,
+                                  })
+                                }
+                              >
+                                <Trash2 />
+                              </button>
+                              <button
+                                aria-label={`${t.later}: ${video.title}`}
+                                aria-pressed={video.watchLater}
+                                disabled={busy}
+                                onClick={() =>
+                                  void run(() =>
+                                    mutate({
+                                      type: "video.flags",
+                                      id: video.id,
+                                      watchLater: !video.watchLater,
+                                    }),
+                                  )
+                                }
+                              >
+                                <Clock />
+                              </button>
+                              <button
+                                aria-label={`${t.watched}: ${video.title}`}
+                                aria-pressed={video.watched}
+                                disabled={busy}
+                                onClick={() =>
+                                  void run(() =>
+                                    mutate({
+                                      type: "video.flags",
+                                      id: video.id,
+                                      watched: !video.watched,
+                                    }),
+                                  )
+                                }
+                              >
+                                <Check />
+                              </button>
+                              <details className="playlist-picker">
+                                <summary>{t.saveTo}</summary>
+                                <div>
+                                  {state.playlists.length ? (
+                                    state.playlists.map((p) => (
+                                      <label key={p.id}>
+                                        <input
+                                          type="checkbox"
+                                          disabled={busy}
+                                          checked={state.entries.some(
+                                            (e) =>
+                                              e.videoId === video.id &&
+                                              e.playlistId === p.id,
+                                          )}
+                                          onChange={(e) =>
+                                            void run(() =>
+                                              mutate({
+                                                type: "playlist.entry",
+                                                playlistId: p.id,
+                                                videoId: video.id,
+                                                saved: e.target.checked,
+                                              }),
+                                            )
+                                          }
+                                        />
+                                        <span dir="auto">{p.name}</span>
+                                      </label>
+                                    ))
+                                  ) : (
+                                    <p>{t.playlistEmpty}</p>
+                                  )}
+                                </div>
+                              </details>
+                              {view.kind === "playlist" && (
+                                <>
+                                  <button
+                                    aria-label={`${t.moveUp}: ${video.title}`}
+                                    disabled={busy || videos[0].id === video.id}
+                                    onClick={() => void move(video, -1)}
+                                  >
+                                    ↑
+                                  </button>
+                                  <button
+                                    aria-label={`${t.moveDown}: ${video.title}`}
+                                    disabled={
+                                      busy || videos.at(-1)?.id === video.id
+                                    }
+                                    onClick={() => void move(video, 1)}
+                                  >
+                                    ↓
+                                  </button>
+                                </>
+                              )}
+                            </div>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </>
+              )}
+            </>
+          )}
+        </main>
+        <footer>{t.localNote}</footer>
+      </div>
+      <dialog
+        ref={dialog}
+        className={modal?.kind === "play" ? "player-modal" : "form-modal"}
+        aria-labelledby="dialog-title"
+        onClose={() => setModal(null)}
+      >
+        <div className="dialog-heading">
+          <h1 id="dialog-title" dir="auto">
+            {modal?.kind === "play"
+              ? modal.video.title
+              : modal?.kind === "management"
+                ? modal.action === "purge"
+                  ? t.purgeConfirm
+                  : modal.action === "clean"
+                    ? t.cleanConfirm
+                    : t.trashConfirm
+                : modal?.kind === "groups"
+                  ? t.memberships
+                  : modal?.kind === "rename"
+                    ? t.rename
+                    : modal?.kind === "confirm"
+                      ? modal.download
+                        ? t.deleteDownload
+                        : t.deleteConfirm
+                      : modal?.kind === "add"
+                        ? {
+                            channel: t.addChannel,
+                            video: t.addVideo,
+                            group: t.createGroup,
+                            playlist: t.createPlaylist,
+                          }[modal.entity]
+                        : ""}
+          </h1>
+          <button aria-label={t.close} onClick={() => setModal(null)}>
+            <X />
+          </button>
+        </div>
+        {modal?.kind === "play" ? (
+          <>
+            <Player video={modal.video} lang={lang} api={api} />
+            <div className="player-toolbar">
+              <label>
+                {t.quality}
+                <select
+                  value={quality}
+                  onChange={(e) => setQuality(Number(e.target.value))}
+                >
+                  {[360, 720, 1080].map((q) => (
+                    <option key={q} value={q}>
+                      {q}p
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button
+                className="primary"
+                disabled={
+                  busy ||
+                  jobs.some(
+                    (j) =>
+                      j.id === modal.video.id &&
+                      ["complete", "running", "queued"].includes(j.status),
+                  )
+                }
+                onClick={() =>
+                  void run(() => download(modal.video), t.finishDownload)
+                }
+              >
+                <Download />
+                {t.download}
+              </button>
+              <button
+                disabled={
+                  busy || !state.videos.some((v) => v.id === modal.video.id)
+                }
+                aria-pressed={
+                  state.videos.find((v) => v.id === modal.video.id)?.watched ??
+                  false
+                }
+                onClick={() =>
+                  void run(() =>
+                    mutate({
+                      type: "video.flags",
+                      id: modal.video.id,
+                      watched: !state.videos.find(
+                        (v) => v.id === modal.video.id,
+                      )?.watched,
+                    }),
+                  )
+                }
+              >
+                <Check />
+                {t.watched}
+              </button>
+              <a
+                href={`https://www.youtube.com/watch?v=${modal.video.id}`}
+                target="_blank"
+                rel="noreferrer"
+              >
+                {t.source}
+              </a>
+            </div>
+            <p className="player-note">{t.streamNote}</p>
+            {modalError && (
+              <p className="dialog-error" role="alert">
+                {modalError}
+              </p>
+            )}
+          </>
+        ) : (
+          modal && (
+            <form onSubmit={submit}>
+              {modal.kind === "add" || modal.kind === "rename" ? (
+                <label>
+                  {modal.kind === "add" &&
+                  ["channel", "video"].includes(modal.entity)
+                    ? t.url
+                    : t.name}
+                  <input
+                    autoFocus
+                    required
+                    maxLength={500}
+                    value={input}
+                    onChange={(e) => setInput(e.target.value)}
+                    autoCapitalize="none"
+                    spellCheck={false}
+                  />
+                </label>
+              ) : modal.kind === "groups" ? (
+                <fieldset>
+                  <legend dir="auto">{modal.channel.title}</legend>
+                  {state.groups.length ? (
+                    state.groups.map((g) => (
+                      <label key={g.id}>
+                        <input
+                          type="checkbox"
+                          checked={selected.includes(g.id)}
+                          onChange={(e) =>
+                            setSelected(
+                              e.target.checked
+                                ? [...selected, g.id]
+                                : selected.filter((id) => id !== g.id),
+                            )
+                          }
+                        />
+                        {g.name}
+                      </label>
+                    ))
+                  ) : (
+                    <p>{t.groupEmpty}</p>
+                  )}
+                </fieldset>
+              ) : modal.kind === "management" ? (
+                <ManagementDetails
+                  action={modal}
+                  fileTitles={affectedJobs.map((j) => j.title)}
+                  lang={lang}
+                  videoCount={affectedIds.length}
+                  entryCount={
+                    state.entries.filter((e) => affectedIds.includes(e.videoId))
+                      .length +
+                    management.trash.videos
+                      .filter((v) => affectedIds.includes(v.id))
+                      .reduce((sum, v) => sum + v.playlistCount, 0)
+                  }
+                  fileCount={affectedJobs.length}
+                  fileBytes={affectedJobs.reduce((sum, j) => sum + j.bytes, 0)}
+                  removeFiles={removeFiles}
+                  setRemoveFiles={setRemoveFiles}
+                />
+              ) : (
+                <p>
+                  {modal.kind === "confirm" && modal.download
+                    ? t.deleteDownloadText
+                    : t.deleteText}
+                </p>
+              )}
+              {modalError && (
+                <p role="alert" className="error">
+                  {modalError}
+                </p>
+              )}
+              <div className="actions">
+                <button
+                  type="button"
+                  ref={(node) => {
+                    if (
+                      node &&
+                      (modal.kind === "confirm" || modal.kind === "management")
+                    )
+                      node.setAttribute("autofocus", "");
+                  }}
+                  onClick={() => setModal(null)}
+                >
+                  {t.cancel}
+                </button>
+                <button type="submit" className="primary" disabled={busy}>
+                  {modal.kind === "management"
+                    ? modal.action === "purge"
+                      ? t.purge
+                      : modal.action === "clean"
+                        ? t.cleanStopped
+                        : t.trashAction
+                    : modal.kind === "confirm"
+                      ? t.remove
+                      : t.save}
+                </button>
+              </div>
+            </form>
+          )
+        )}
+      </dialog>
+    </div>
+  );
+}
+function Empty({ title, text }: { title: string; text: string }) {
+  return (
+    <div className="empty">
+      <VideoIcon />
+      <h2>{title}</h2>
+      {text && <p>{text}</p>}
+    </div>
+  );
+}
+function Player({
+  video,
+  lang,
+  api,
+}: {
+  video: Video;
+  lang: Language;
+  api: (path: string, body?: unknown) => Promise<any>;
+}) {
+  const t = dictionary(lang),
+    ref = useRef<HTMLVideoElement>(null),
+    [source, setSource] = useState<{
+      src: string;
+      offline: boolean;
+      height?: number;
+    } | null>(null),
+    [error, setError] = useState(false),
+    [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let active = true;
+    setSource(null);
+    setError(false);
+    api("/api/resolve", { id: video.id })
+      .then((s) => {
+        if (active) setSource(s);
+      })
+      .catch(() => {
+        if (active) setError(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [video.id, attempt]);
+  return (
+    <div className="player-area">
+      {source ? (
+        <>
+          <video
+            ref={ref}
+            src={source.src}
+            controls
+            playsInline
+            width={1280}
+            height={720}
+            preload="metadata"
+            onError={() => setError(true)}
+          />
+          <div className="playback-options">
+            <span>
+              {source.offline ? t.offline : t.online}
+              {source.height ? ` · ${source.height}p` : ""}
+            </span>
+            <label>
+              {t.speed}
+              <select
+                defaultValue="1"
+                onChange={(e) => {
+                  if (ref.current)
+                    ref.current.playbackRate = Number(e.target.value);
+                }}
+              >
+                {[0.5, 0.75, 1, 1.25, 1.5, 2].map((speed) => (
+                  <option key={speed} value={speed}>
+                    {speed}×
+                  </option>
+                ))}
+              </select>
+            </label>
+            {document.pictureInPictureEnabled && (
+              <button
+                onClick={() => {
+                  void (
+                    document.pictureInPictureElement
+                      ? document.exitPictureInPicture()
+                      : ref.current?.requestPictureInPicture()
+                  )?.catch(() => setError(true));
+                }}
+              >
+                {t.pip}
+              </button>
+            )}
+          </div>
+        </>
+      ) : (
+        !error && (
+          <div className="player-loading">
+            <progress aria-label={t.resolving} />
+            <p>{t.resolving}</p>
+          </div>
+        )
+      )}
+      {error && (
+        <div className="player-error" role="alert">
+          <p>{t.playError}</p>
+          <button onClick={() => setAttempt((a) => a + 1)}>{t.retry}</button>
+        </div>
+      )}
+    </div>
+  );
+}
+createRoot(document.getElementById("root")!).render(<App />);

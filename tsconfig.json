@@ -42,6 +42,7 @@
     "**/*.mts"
   ],
   "exclude": [
+    "desktop",
     "node_modules",
     "examples",
     "dist",

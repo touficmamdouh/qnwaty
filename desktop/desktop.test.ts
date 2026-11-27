@@ -1,0 +1,428 @@
+import test from "node:test";
+import { request as httpRequest } from "node:http";
+import assert from "node:assert/strict";
+import {
+  mkdtemp,
+  readFile,
+  writeFile,
+  mkdir,
+  rm,
+  chmod,
+  access,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { openStore } from "./store.ts";
+import { loadLibrary, mutateLibrary, saveChannel } from "../lib/library.ts";
+import { exportPortable, importPortable } from "./portable.ts";
+import {
+  rangeFor,
+  streamUrlAllowed,
+  downloadArgs,
+  createDownloads,
+} from "./media.ts";
+import { swapPlaylistEntries } from "./local-library.ts";
+import { ar, en } from "./i18n.ts";
+import { createDesktopServer } from "./server.ts";
+
+const schema = await readFile(
+  new URL("../drizzle/0000_same_reaper.sql", import.meta.url),
+  "utf8",
+);
+const channel = {
+  id: "UC_x5XG1OV2P6uZZ5FSM9Ttw",
+  title: "Google",
+  videos: [
+    {
+      id: "M7lc1UVf-VE",
+      title: "Video",
+      channelId: "UC_x5XG1OV2P6uZZ5FSM9Ttw",
+      channelTitle: "Google",
+      publishedAt: "2026-11-20T00:00:00Z",
+    },
+  ],
+};
+
+test("downloads persist failures/cancellation and remove only their own partial files", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "qanaaty-jobs-")),
+    s = openStore(join(dir, "data"), schema),
+    fake = join(dir, "fake-downloader");
+  await writeFile(
+    fake,
+    `#!${process.execPath}\nconst fs=require('node:fs'); const a=process.argv; const p=a[a.indexOf('-o')+1]; fs.writeFileSync(p+'.part','partial'); console.log('QANAATY 20%'); if(a.at(-1).includes('jNQXAC9IVRw')) {console.error('fixture failure');process.exit(2);} setTimeout(()=>{fs.writeFileSync(p,'complete');fs.unlinkSync(p+'.part');},a.at(-1).includes('M7lc1UVf-VE')?10000:250);`,
+  );
+  await chmod(fake, 0o755);
+  const queue = createDownloads(s, {
+    ytDlp: fake,
+    deno: "unused",
+    ffmpeg: "unused",
+  });
+  const wait = async (condition: () => boolean) => {
+    for (let i = 0; i < 150; i++) {
+      if (condition()) return;
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    throw new Error("Job did not settle: " + JSON.stringify(s.downloads()));
+  };
+  try {
+    queue.add("M7lc1UVf-VE", "A", 360);
+    queue.add("jNQXAC9IVRw", "B", 720);
+    await wait(
+      () => s.downloads().find((d) => d.id === "M7lc1UVf-VE")?.progress === 20,
+    );
+    queue.cancel("M7lc1UVf-VE");
+    await wait(
+      () =>
+        s.downloads().find((d) => d.id === "jNQXAC9IVRw")?.status === "failed",
+    );
+    const cancelled = s.downloads().find((d) => d.id === "M7lc1UVf-VE")!;
+    assert.equal(cancelled.status, "cancelled");
+    await writeFile(join(s.mediaDir, "unrelated.mp4.part"), "keep");
+    await queue.remove(cancelled.id);
+    await assert.rejects(
+      access(join(s.mediaDir, cancelled.filename! + ".part")),
+    );
+    assert.equal(
+      await readFile(join(s.mediaDir, "unrelated.mp4.part"), "utf8"),
+      "keep",
+    );
+    queue.add("BaW_jenozKc", "C", 360);
+    await wait(
+      () =>
+        s.downloads().find((d) => d.id === "BaW_jenozKc")?.status ===
+        "complete",
+    );
+    assert.equal(s.downloads().find((d) => d.id === "BaW_jenozKc")?.bytes, 8);
+    queue.add("M7lc1UVf-VE", "A", 360);
+    await wait(
+      () => s.downloads().find((d) => d.id === "M7lc1UVf-VE")?.progress === 20,
+    );
+    await queue.discard("M7lc1UVf-VE");
+    assert.equal(
+      s.downloads().some((d) => d.id === "M7lc1UVf-VE"),
+      false,
+    );
+    assert.equal(
+      await readFile(join(s.mediaDir, "unrelated.mp4.part"), "utf8"),
+      "keep",
+    );
+  } finally {
+    await queue.close();
+    s.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("playlist swaps preserve hidden entries and both languages cover every interface key", async () => {
+  assert.deepEqual(Object.keys(ar).sort(), Object.keys(en).sort());
+  const dir = await mkdtemp(join(tmpdir(), "qanaaty-order-")),
+    s = openStore(dir, schema);
+  try {
+    await saveChannel(s.db, "local", {
+      ...channel,
+      videos: [
+        channel.videos[0],
+        { ...channel.videos[0], id: "jNQXAC9IVRw", title: "Other" },
+      ],
+    });
+    await mutateLibrary(s.db, "local", {
+      type: "playlist.create",
+      name: "Order",
+    });
+    const id = (await loadLibrary(s.db, "local")).playlists[0].id;
+    for (const videoId of ["M7lc1UVf-VE", "jNQXAC9IVRw"])
+      await mutateLibrary(s.db, "local", {
+        type: "playlist.entry",
+        playlistId: id,
+        videoId,
+        saved: true,
+      });
+    await swapPlaylistEntries(s, id, "M7lc1UVf-VE", "jNQXAC9IVRw");
+    assert.equal(
+      (await loadLibrary(s.db, "local")).entries[0].videoId,
+      "jNQXAC9IVRw",
+    );
+    await assert.rejects(
+      swapPlaylistEntries(s, "missing", "M7lc1UVf-VE", "jNQXAC9IVRw"),
+    );
+  } finally {
+    s.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+test("local SQLite survives reopening and rolls back a failed batch", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "qanaaty-db-"));
+  try {
+    let s = openStore(dir, schema);
+    await saveChannel(s.db, "local", channel);
+    await assert.rejects(
+      s.db.batch([
+        s.db.prepare("DELETE FROM videos").bind(),
+        s.db
+          .prepare("INSERT INTO channels(owner_id,id,title) VALUES (?,?,?)")
+          .bind("local", channel.id, "duplicate"),
+      ]),
+    );
+    s.close();
+    s = openStore(dir, schema);
+    assert.equal((await loadLibrary(s.db, "local")).channels.length, 1);
+    s.close();
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+test("concurrent SQLite batches commit independently when another batch fails", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "qanaaty-concurrent-"));
+  const s = openStore(dir, schema);
+  const insert = (id: string) =>
+    s.db
+      .prepare("INSERT INTO channels(owner_id,id,title) VALUES (?,?,?)")
+      .bind("local", id, id);
+  try {
+    const result = await Promise.allSettled([
+      s.db.batch([insert("a"), insert("a")]),
+      s.db.batch([insert("b")]),
+    ]);
+    assert.deepEqual(
+      result.map((r) => r.status),
+      ["rejected", "fulfilled"],
+    );
+    assert.deepEqual(
+      s.sql
+        .prepare("SELECT id FROM channels")
+        .all()
+        .map((r) => r.id),
+      ["b"],
+    );
+  } finally {
+    s.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("media boundaries reject traversal, foreign hosts, invalid ranges and command injection", () => {
+  assert.deepEqual(rangeFor("bytes=2-5", 10), { start: 2, end: 5 });
+  assert.deepEqual(rangeFor("bytes=-3", 10), { start: 7, end: 9 });
+  for (const v of ["bytes=20-", "bytes=4-1", "bytes=0-1,3-4", "garbage"])
+    assert.throws(() => rangeFor(v, 10));
+  assert.equal(
+    streamUrlAllowed("https://r1---sn.example.googlevideo.com/videoplayback"),
+    true,
+  );
+  for (const v of [
+    "http://googlevideo.com/a",
+    "https://googlevideo.com.evil.test/a",
+    "https://user:pass@googlevideo.com/a",
+    "https://googlevideo.com:444/a",
+  ])
+    assert.equal(streamUrlAllowed(v), false);
+  assert.throws(() =>
+    downloadArgs("x;touch /tmp/no", 720, "/tmp/file.mp4", {
+      ytDlp: "yt-dlp",
+      deno: "deno",
+      ffmpeg: "ffmpeg",
+    }),
+  );
+  const args = downloadArgs(channel.videos[0].id, 720, "/tmp/file.mp4", {
+    ytDlp: "yt-dlp",
+    deno: "deno",
+    ffmpeg: "ffmpeg",
+  });
+  assert.ok(args.includes("--ignore-config"));
+  assert.equal(args.at(-1), "https://www.youtube.com/watch?v=M7lc1UVf-VE");
+});
+test("portable archives transfer metadata and media, reject corruption, and merge idempotently", async () => {
+  const root = await mkdtemp(join(tmpdir(), "qanaaty-archive-"));
+  const a = openStore(join(root, "a"), schema),
+    b = openStore(join(root, "b"), schema);
+  try {
+    await saveChannel(a.db, "local", channel);
+    await mutateLibrary(a.db, "local", {
+      type: "video.flags",
+      id: "M7lc1UVf-VE",
+      watched: true,
+    });
+    await writeFile(
+      join(a.mediaDir, "fixture.mp4"),
+      Buffer.from("test media bytes"),
+    );
+    a.sql
+      .prepare(
+        "INSERT INTO downloads(id,title,status,progress,filename,bytes,quality,created) VALUES (?,?, 'complete',100,?,16,360,0)",
+      )
+      .run("M7lc1UVf-VE", "Video", "fixture.mp4");
+    const buffers = [];
+    for await (const chunk of exportPortable(a, true)) buffers.push(chunk);
+    const archive = Buffer.concat(buffers),
+      path = join(root, "backup.qanaaty");
+    await writeFile(path, archive);
+    await importPortable(b, path);
+    await importPortable(b, path);
+    assert.equal((await loadLibrary(b.db, "local")).videos[0].watched, true);
+    assert.equal(b.downloads().length, 1);
+    assert.equal(
+      (await readFile(join(b.mediaDir, b.downloads()[0].filename!))).toString(),
+      "test media bytes",
+    );
+    const broken = Buffer.from(archive);
+    broken[broken.length - 1] ^= 1;
+    await writeFile(path, broken);
+    await assert.rejects(importPortable(b, path));
+    assert.equal(b.downloads().length, 1);
+    await writeFile(path, archive.subarray(0, archive.length - 2));
+    await assert.rejects(importPortable(b, path));
+  } finally {
+    a.close();
+    b.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+test("local service rejects unauthenticated/foreign-origin access and serves saved byte ranges", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "qanaaty-http-"));
+  await mkdir(join(dir, "static"));
+  await writeFile(join(dir, "static/index.html"), "<h1>Qanaaty</h1>");
+  const server = await createDesktopServer({
+    dataDir: join(dir, "data"),
+    staticDir: join(dir, "static"),
+    schema,
+    tools: { ytDlp: "not-used", deno: "not-used", ffmpeg: "not-used" },
+  });
+  try {
+    const base = new URL(server.url).origin;
+    assert.equal((await fetch(base + "/api/library")).status, 401);
+    const boot = await fetch(server.url, { redirect: "manual" });
+    const cookie = boot.headers.get("set-cookie")!.split(";")[0];
+    const slowUpload = httpRequest(base + "/api/portable", {
+      method: "POST",
+      headers: {
+        cookie,
+        origin: base,
+        "content-type": "application/octet-stream",
+      },
+    });
+    slowUpload.on("error", () => {});
+    slowUpload.write("Q");
+    await new Promise((r) => setTimeout(r, 50));
+    try {
+      const status = await fetch(base + "/api/downloads", {
+        headers: { cookie },
+        signal: AbortSignal.timeout(1000),
+      });
+      assert.equal(status.status, 200);
+    } finally {
+      slowUpload.destroy();
+    }
+    const preference = await fetch(base + "/api/preferences", {
+      method: "POST",
+      headers: { cookie, origin: base, "content-type": "application/json" },
+      body: JSON.stringify({ language: "en" }),
+    });
+    assert.equal(preference.status, 200);
+    assert.equal(
+      (
+        (await (
+          await fetch(base + "/api/preferences", { headers: { cookie } })
+        ).json()) as { language: string }
+      ).language,
+      "en",
+    );
+    const reread = openStore(server.store.dataDir, schema);
+    assert.equal(
+      (
+        reread.sql
+          .prepare("SELECT value FROM preferences WHERE key='language'")
+          .get() as { value: string }
+      ).value,
+      "en",
+    );
+    reread.close();
+    assert.equal(
+      (await fetch(base + "/api/library", { headers: { cookie } })).status,
+      200,
+    );
+    assert.equal(
+      (
+        await fetch(base + "/api/library", {
+          method: "POST",
+          headers: {
+            cookie,
+            origin: "https://evil.example",
+            "content-type": "application/json",
+          },
+          body: '{"type":"group.create","name":"bad"}',
+        })
+      ).status,
+      403,
+    );
+    await writeFile(join(server.store.mediaDir, "test.mp4"), "0123456789");
+    server.store.sql
+      .prepare(
+        "INSERT INTO downloads(id,title,status,filename,bytes,quality,created) VALUES (?,?,'complete',?,10,360,0)",
+      )
+      .run("M7lc1UVf-VE", "Test", "test.mp4");
+    const res = await fetch(base + "/media/file/M7lc1UVf-VE", {
+      headers: { cookie, range: "bytes=2-5" },
+    });
+    assert.equal(res.status, 206);
+    assert.equal(await res.text(), "2345");
+    assert.equal(
+      (
+        await fetch(base + "/media/file/M7lc1UVf-VE", {
+          headers: { cookie, range: "bytes=30-" },
+        })
+      ).status,
+      416,
+    );
+    await saveChannel(server.store.db, "local", channel);
+    const post = async (path: string, data: unknown) =>
+      fetch(base + path, {
+        method: "POST",
+        headers: { cookie, origin: base, "content-type": "application/json" },
+        body: JSON.stringify(data),
+      });
+    assert.equal(
+      (
+        await post("/api/library", {
+          type: "video.trash",
+          ids: ["M7lc1UVf-VE"],
+        })
+      ).status,
+      200,
+    );
+    const managed = (await (
+      await fetch(base + "/api/library", { headers: { cookie } })
+    ).json()) as any;
+    assert.equal(managed.state.videos.length, 0);
+    assert.equal(managed.management.trash.videos.length, 1);
+    assert.equal(
+      (
+        await post("/api/library", {
+          type: "trash.purge",
+          kind: "video",
+          ids: ["M7lc1UVf-VE"],
+        })
+      ).status,
+      200,
+    );
+    const jobs = (await (
+      await fetch(base + "/api/downloads", { headers: { cookie } })
+    ).json()) as any;
+    assert.equal(jobs.downloads[0].video.id, "M7lc1UVf-VE");
+    const playable = await post("/api/resolve", { id: "M7lc1UVf-VE" });
+    assert.equal(playable.status, 200);
+    assert.equal(((await playable.json()) as any).offline, true);
+    const storage = (await (
+      await fetch(base + "/api/storage", { headers: { cookie } })
+    ).json()) as any;
+    assert.equal(storage.completeBytes, 10);
+    assert.equal(
+      (await post("/api/downloads", { action: "remove", id: "M7lc1UVf-VE" }))
+        .status,
+      200,
+    );
+    assert.equal(server.store.downloads().length, 0);
+  } finally {
+    await server.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});

@@ -44,3 +44,9 @@ yarn-error.log*
 
 # OS metadata
 .DS_Store
+desktop/cache/
+desktop/dist/
+desktop/release/
+desktop/Qanaaty.AppDir/
+desktop/test-data/
+desktop/__pycache__/

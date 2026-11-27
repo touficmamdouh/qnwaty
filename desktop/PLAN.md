@@ -1,0 +1,7 @@
+# Local AppImage implementation
+
+1. Implement SQLite adapter and local HTTP boundary with per-run cookie, strict Host/Origin validation, bounded JSON bodies and safe static/media routing. Reuse existing domain functions. Test persistence, authorization and byte ranges first.
+2. Implement yt-dlp resolution, progressive stream proxy, single-job persistent download queue, cancellation/retry and offline file playback. Test argument construction (fixed video IDs, no shell), failed/restarted jobs and traversal rejection. Bundle tools already available from verified upstream packages.
+3. Implement streaming single-file portable export/import with validated library metadata and checksummed optional media. Stage/validate before merging; protect existing files. Test round-trip, corrupt/truncated archive, traversal and duplicate import.
+4. Build a bilingual React desktop interface for existing organization and new player/download/export flows. Reuse URL/CSV/backup/domain modules. Test both languages and actual local browser operations; keep all user data and fixtures separate.
+5. Bundle Electron and the tools into AppDir, include licenses and verified download hashes, build an x86_64 AppImage with the existing trusted runtime. Run self-test from the packaged image and full tests/build. Independent final review, then deliver the artifact, checksum and operating notes. Do not change the live Site audience or delete production data.

@@ -188,12 +188,13 @@ function unique<T extends { id: string }>(items: T[]): T[] {
 export function validateImport(
   input: unknown,
   largeArchive = false,
+  channelLimit = 200,
 ): LibraryState {
   const raw = object(input);
   if (raw.format !== "qanaaty" || raw.version !== 1)
     throw new AppError("اختر نسخة JSON مُصدّرة من قنواتي (الإصدار 1).");
   const channels = unique(
-    array(raw.channels, 200).map((v) => {
+    array(raw.channels, channelLimit).map((v) => {
       const c = object(v);
       return { id: channelId(c.id), title: text(c.title, 500), lastFetched: 0 };
     }),
@@ -333,6 +334,7 @@ export async function mutateLibrary(
   db: Database,
   owner: string,
   input: unknown,
+  channelLimit = 200,
 ): Promise<void> {
   ownerRequired(owner);
   const command = object(input),
@@ -445,16 +447,21 @@ export async function mutateLibrary(
         .bind(owner, id, vid)
         .run();
   } else if (type === "import") {
-    const imported = validateImport(command.data);
+    const imported = validateImport(command.data, false, channelLimit);
     const current = await loadLibrary(db, owner);
-    for (const [existing, incoming, limit] of [[current.channels, imported.channels, 200], [current.groups, imported.groups, 100], [current.playlists, imported.playlists, 100]] as const) {
-      if (new Set([...existing, ...incoming].map(item => item.id)).size > limit) throw new AppError('دمج النسخة يتجاوز حد القنوات أو المجموعات أو القوائم. لم يتم حفظ هذا الجزء.');
+    for (const [existing, incoming, limit] of [
+      [current.channels, imported.channels, channelLimit],
+      [current.groups, imported.groups, 100],
+      [current.playlists, imported.playlists, 100],
+    ] as const) {
+      if (
+        new Set([...existing, ...incoming].map((item) => item.id)).size > limit
+      )
+        throw new AppError(
+          "دمج النسخة يتجاوز حد القنوات أو المجموعات أو القوائم. لم يتم حفظ هذا الجزء.",
+        );
     }
-    const statements = importStatements(
-      db,
-      owner,
-      imported,
-    );
+    const statements = importStatements(db, owner, imported);
     if (statements.length) await db.batch(statements);
   } else throw new AppError("العملية المطلوبة غير معروفة.");
 }

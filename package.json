@@ -11,7 +11,12 @@
     "build": "node scripts/run-framework.mjs build",
     "start": "node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js dev --config dist/server/wrangler.json --local --persist-to .wrangler/state --ip 127.0.0.1 --inspector-port 0",
     "lint": "eslint . --ignore-pattern dist --ignore-pattern .next",
-    "db:generate": "drizzle-kit generate"
+    "db:generate": "drizzle-kit generate",
+    "desktop:prepare": "python3 desktop/prepare-tools.py",
+    "desktop:build": "node desktop/build.mjs",
+    "desktop:check": "tsc -p desktop/tsconfig.json --noEmit",
+    "desktop:test": "node --test desktop/*.test.ts desktop/*.test.mjs",
+    "desktop:package": "npm run desktop:build && python3 desktop/package.py"
   },
   "dependencies": {
     "@base-ui/react": "^1.7.0",
