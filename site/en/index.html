@@ -6,7 +6,7 @@
     <title>Qanaaty — Your video library, on your device</title>
     <meta
       name="description"
-      content="Organize YouTube channels and videos on Linux. Channel groups, playlists and independent playback, with optional downloads and single-file library transfer."
+      content="Organize YouTube channels and videos on Windows and Linux. Channel groups, playlists and independent playback, with optional downloads and single-file library transfer."
     />
     <meta name="theme-color" content="#f5f6f8" />
     <meta
@@ -36,7 +36,7 @@
     />
     <meta
       property="og:description"
-      content="Organize YouTube channels and videos on Linux. Channel groups, playlists and independent playback, with optional downloads and single-file library transfer."
+      content="Organize YouTube channels and videos on Windows and Linux. Channel groups, playlists and independent playback, with optional downloads and single-file library transfer."
     />
     <meta
       property="og:url"
@@ -98,6 +98,19 @@
               href="https://github.com/touficmamdouh/qnwaty/releases/tag/v0.2.0"
               >Release details</a
             >
+          </div>
+          <div class="windows-download">
+            <p><strong>Windows 10/11 · x64 · Version 0.2.1</strong></p>
+            <div class="resource-links">
+              <a
+                href="https://github.com/touficmamdouh/qnwaty/releases/download/v0.2.1/Qanaaty-0.2.1-windows-x64-setup.exe"
+                >Windows installer</a
+              >
+              <a
+                href="https://github.com/touficmamdouh/qnwaty/releases/download/v0.2.1/Qanaaty-0.2.1-windows-x64-portable.zip"
+                >Windows portable ZIP</a
+              >
+            </div>
           </div>
           <p class="free">Free to use. No account. A library stored locally.</p>
         </div>
@@ -181,43 +194,76 @@
         <div class="start-copy">
           <h2>Ready for your own library?</h2>
           <p>
-            Download the file, make it executable, and open it. Add a channel or
+            Choose your operating system and open the app. Add a channel or
             video, or import subscriptions in Settings.
           </p>
           <div class="requirements">
             <h3>System requirements</h3>
-            <p>Ubuntu 24.04 or Linux Mint 22</p>
+            <p>Windows 10 version 1809 or newer, or Windows 11, x64.</p>
+            <p>Linux: Ubuntu 24.04 or Linux Mint 22</p>
             <p>x86_64 architecture, with glibc 2.39 or newer.</p>
-            <p>Download size: about 281 MB.</p>
+            <p>Linux download size: about 281 MB.</p>
           </div>
           <a
             class="download"
             href="https://github.com/touficmamdouh/qnwaty/releases/download/v0.2.0/Qanaaty-0.2.0-x86_64.AppImage"
             >Download Qanaaty for Linux</a
           >
+          <div class="windows-download">
+            <p><strong>Windows 0.2.1</strong></p>
+            <div class="resource-links">
+              <a
+                href="https://github.com/touficmamdouh/qnwaty/releases/download/v0.2.1/Qanaaty-0.2.1-windows-x64-setup.exe"
+                >Windows installer</a
+              >
+              <a
+                href="https://github.com/touficmamdouh/qnwaty/releases/download/v0.2.1/Qanaaty-0.2.1-windows-x64-portable.zip"
+                >Windows portable ZIP</a
+              >
+              <a
+                href="https://github.com/touficmamdouh/qnwaty/releases/tag/v0.2.1"
+                >Windows release and checksums</a
+              >
+            </div>
+          </div>
           <div class="resource-links">
             <a
               href="https://github.com/touficmamdouh/qnwaty/releases/download/v0.2.0/Qanaaty-0.2.0-x86_64.AppImage.sha256"
-              >SHA-256 checksum</a
+              >Linux SHA-256 checksum</a
             ><a
               href="https://github.com/touficmamdouh/qnwaty/blob/main/desktop/README.md"
-              >User guide</a
+              >Linux user guide</a
             >
           </div>
         </div>
         <ol class="setup-steps">
           <li>
-            <h3>Open the app</h3>
+            <h3>Open your operating system's edition</h3>
             <p>
-              Run these commands from the folder containing the downloaded file.
+              Windows: run the installer, or extract the complete ZIP and open
+              Qanaaty.exe inside the Qanaaty folder. The current build is
+              unsigned; Windows may display an unknown publisher notice.
             </p>
-            <pre dir="ltr"><code>chmod +x Qanaaty-0.2.0-x86_64.AppImage
-./Qanaaty-0.2.0-x86_64.AppImage</code></pre>
+            <p>
+              <a
+                href="https://github.com/touficmamdouh/qnwaty/blob/v0.2.1/desktop/WINDOWS.md"
+                >Windows guide and data storage</a
+              >
+            </p>
             <details class="fuse">
-              <summary>If FUSE is unavailable</summary>
-              <pre
-                dir="ltr"
-              ><code>./Qanaaty-0.2.0-x86_64.AppImage --appimage-extract-and-run</code></pre>
+              <summary>Run the Linux edition</summary>
+              <p>
+                Run these commands from the folder containing the downloaded
+                file.
+              </p>
+              <pre dir="ltr"><code>chmod +x Qanaaty-0.2.0-x86_64.AppImage
+./Qanaaty-0.2.0-x86_64.AppImage</code></pre>
+              <details class="fuse">
+                <summary>If FUSE is unavailable</summary>
+                <pre
+                  dir="ltr"
+                ><code>./Qanaaty-0.2.0-x86_64.AppImage --appimage-extract-and-run</code></pre>
+              </details>
             </details>
           </li>
           <li>

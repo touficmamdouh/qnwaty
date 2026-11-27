@@ -1,6 +1,6 @@
 # قنواتي / Qanaaty
 
-تطبيق محلي لتنظيم قنوات YouTube وفيديوهاتها، مع مشغل مستقل وتنزيل اختياري. نسخة لينكس بصيغة **AppImage**، وتجهيزات بناء ويندوز توفر مثبّتًا ونسخة ZIP محمولة. البيانات محفوظة على جهاز المستخدم دون حساب.
+تطبيق محلي لتنظيم قنوات YouTube وفيديوهاتها، مع مشغل مستقل وتنزيل اختياري. نسخة لينكس بصيغة **AppImage**، وويندوز بمثبّت ونسخة ZIP محمولة. البيانات محفوظة على جهاز المستخدم دون حساب.
 
 [صفحة البرنامج والتحميل / Website and download](https://touficmamdouh.github.io/qnwaty/) · [English](https://touficmamdouh.github.io/qnwaty/en/)
 
@@ -12,7 +12,7 @@
 
 التشغيل والاستخدام: [desktop/README.md](desktop/README.md). بناء الإصدار من المصدر: [desktop/BUILD.md](desktop/BUILD.md).
 
-ويندوز: [التشغيل والبناء والتحقق](desktop/WINDOWS.md). حالة بناء ويندوز تظهر في GitHub Actions؛ ملفات التنزيل لا تصبح إصدارًا منشورًا إلا بعد نجاح التحقق والنشر.
+ويندوز 10/11 بمعمارية x64: [المثبّت](https://github.com/touficmamdouh/qnwaty/releases/download/v0.2.1/Qanaaty-0.2.1-windows-x64-setup.exe) · [النسخة المحمولة ZIP](https://github.com/touficmamdouh/qnwaty/releases/download/v0.2.1/Qanaaty-0.2.1-windows-x64-portable.zip) · [التشغيل والبناء والتحقق](desktop/WINDOWS.md). الإصدار غير موقّع رقميًا؛ راجع البصمات وتعليمات التشغيل في [الإصدار 0.2.1](https://github.com/touficmamdouh/qnwaty/releases/tag/v0.2.1).
 
 ```sh
 npm run install:ci

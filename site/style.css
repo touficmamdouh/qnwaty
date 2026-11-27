@@ -238,6 +238,24 @@ details > p {
   margin-block-start: 22px;
   color: var(--muted);
 }
+.windows-download {
+  margin-block-start: 22px;
+  padding-block-start: 18px;
+  border-block-start: 1px solid var(--line);
+  font-size: 0.8rem;
+}
+.windows-download strong {
+  font-weight: 500;
+}
+.windows-download .resource-links {
+  margin-block-start: 10px;
+  gap: 8px 20px;
+}
+.windows-download a {
+  min-block-size: 32px;
+  display: inline-flex;
+  align-items: center;
+}
 .product-window {
   border: 1px solid #bfc5ce;
   border-radius: 10px;
