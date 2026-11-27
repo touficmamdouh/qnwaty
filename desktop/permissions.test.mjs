@@ -22,7 +22,8 @@ test("desktop grants video fullscreen only to its own local window and frame", a
     export let disabledBeforeReady=false;
     let loaded, ready=false;
     export const initialized = new Promise(resolve => loaded = resolve);
-    export const app = {setName(){},setPath(){},getPath(){return ${JSON.stringify(dir)}},requestSingleInstanceLock(){return true},on(){},disableHardwareAcceleration(){disabledBeforeReady=!ready},whenReady:async()=>{ready=true},quit(){}};
+    const paths={appData:${JSON.stringify(dir)}};
+    export const app = {setName(){},setPath(name,value){paths[name]=value},getPath(name){return paths[name] ?? ${JSON.stringify(dir)}},requestSingleInstanceLock(){return true},on(){},disableHardwareAcceleration(){disabledBeforeReady=!ready},whenReady:async()=>{ready=true},quit(){}};
     export const session = {defaultSession:{
       setPermissionRequestHandler(handler){requestHandler=handler},
       setPermissionCheckHandler(handler){checkHandler=handler},on(){}
@@ -74,6 +75,7 @@ test("desktop grants video fullscreen only to its own local window and frame", a
     });
     const runtime = await import(pathToFileURL(outfile).href);
     await runtime.initialized;
+    assert.equal(runtime.app.getPath("userData"), join(dir, "Qanaaty"));
     assert.equal(
       runtime.disabledBeforeReady,
       true,

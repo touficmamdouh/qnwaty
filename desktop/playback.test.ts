@@ -50,6 +50,12 @@ test("startup remembers compatibility choice independently of library transfers"
       )
       .run();
     assert.equal(startupPlaybackMode(dir, "linux"), "compatible");
+    store.sql
+      .prepare(
+        "UPDATE preferences SET value='compatible' WHERE key='playbackMode'",
+      )
+      .run();
+    assert.equal(startupPlaybackMode(dir, "win32"), "compatible");
   } finally {
     store.close();
     await rm(dir, { recursive: true, force: true });
