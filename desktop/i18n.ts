@@ -40,7 +40,7 @@ export const en = {
   fileRemovalFailure:
     "Items were updated, but some files could not be removed. Retry removing them from Downloads.",
   storageHelp:
-    "Your library is stored separately from the AppImage. Replacing the application keeps your data.",
+    "Your library is stored separately from the application. Replacing the application keeps your data.",
   dataFolder: "Library folder",
   downloadsFolder: "Downloads folder",
   openFolder: "Open folder",
@@ -176,7 +176,7 @@ export const en = {
   transfer: "Transfer your library",
   updateTools: "Playback tools",
   toolNote:
-    "The AppImage includes yt-dlp, Deno and FFmpeg. Replace the AppImage with a newer release when YouTube changes; your local data stays separate.",
+    "The application includes yt-dlp, Deno and FFmpeg. Replace the application with a newer release when YouTube changes; your local data stays separate.",
   version: `Local desktop · ${version}`,
   about: "Organize first. Download when you choose.",
   downloadError:
@@ -230,7 +230,7 @@ export const ar: Record<Key, string> = {
   fileRemovalFailure:
     "تم تحديث العناصر، لكن تعذّر حذف بعض الملفات. أعد حذفها من التنزيلات.",
   storageHelp:
-    "مكتبتك محفوظة خارج AppImage. استبدال التطبيق بإصدار أحدث يحافظ على بياناتك.",
+    "مكتبتك محفوظة خارج ملف التطبيق. استبدال التطبيق بإصدار أحدث يحافظ على بياناتك.",
   dataFolder: "مجلد المكتبة",
   downloadsFolder: "مجلد التنزيلات",
   openFolder: "فتح المجلد",
@@ -362,7 +362,7 @@ export const ar: Record<Key, string> = {
   transfer: "نقل المكتبة",
   updateTools: "أدوات التشغيل",
   toolNote:
-    "يتضمن AppImage أدوات yt-dlp وDeno وFFmpeg. استبدل التطبيق بإصدار أحدث عند تغيّر YouTube؛ بياناتك المحلية محفوظة بشكل منفصل.",
+    "يتضمن التطبيق أدوات yt-dlp وDeno وFFmpeg. استبدل التطبيق بإصدار أحدث عند تغيّر YouTube؛ بياناتك المحلية محفوظة بشكل منفصل.",
   version: `نسخة محلية · ${version}`,
   about: "نظّم مكتبتك، ونزّل ما تختاره.",
   downloadError:

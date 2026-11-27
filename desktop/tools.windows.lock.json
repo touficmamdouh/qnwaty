@@ -1,0 +1,73 @@
+{
+  "electron": "45.5.0",
+  "yt-dlp": "2026.11.23",
+  "deno": "2.9.8",
+  "ffmpeg": "9.1",
+  "inno": "7.1.1",
+  "target": "Windows 10/11 x64",
+  "artifacts": [
+    {
+      "name": "electron-windows.zip",
+      "url": "https://github.com/electron/electron/releases/download/v45.5.0/electron-v45.5.0-win32-x64.zip",
+      "sha256": "20155c8b8aa5b1f575f3757bdf21490e0bac2f19a65a26ce9ba99bcf9f2c69bd",
+      "kind": "zip",
+      "destination": "windows/electron"
+    },
+    {
+      "name": "electron-45.5.0.tgz",
+      "url": "https://registry.npmjs.org/electron/-/electron-45.5.0.tgz",
+      "sha256": "a35637ce8bce2b1535f4be3dd33d96aad887318e9f00d76b928ccaf02defe9ff",
+      "kind": "tgz",
+      "destination": "electron-package"
+    },
+    {
+      "name": "yt-dlp-windows.exe",
+      "url": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.11.23/yt-dlp.exe",
+      "sha256": "622ed48023cac1daa52a3bf3a6ac38f03514de214b5f0fa069389fd0f6d17e5c",
+      "kind": "binary",
+      "destination": "windows/tools/yt-dlp.exe"
+    },
+    {
+      "name": "deno-windows.zip",
+      "url": "https://github.com/denoland/deno/releases/download/v2.9.8/deno-x86_64-pc-windows-msvc.zip",
+      "sha256": "cba84b26e0df5ae7f74fc66b86a95b866872a86292ebd84fa1e959927edd93bf",
+      "kind": "zip",
+      "destination": "windows/tools"
+    },
+    {
+      "name": "ffmpeg-windows.zip",
+      "url": "https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-9.1-essentials_build.zip",
+      "sha256": "b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd",
+      "kind": "zip",
+      "destination": "windows/ffmpeg"
+    },
+    {
+      "name": "innosetup-windows.exe",
+      "url": "https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe",
+      "sha256": "8a5a6711c3766a6e5fb74f280ba0e3551e719ce94538d901fdbd1f8f9920b3f0",
+      "kind": "binary",
+      "destination": "windows/innosetup.exe"
+    },
+    {
+      "name": "rcedit-windows.exe",
+      "url": "https://github.com/electron/rcedit/releases/download/v2.0.0/rcedit-x64.exe",
+      "sha256": "3e7801db1a5edbec91b49a24a094aad776cb4515488ea5a4ca2289c400eade2a",
+      "kind": "binary",
+      "destination": "windows/rcedit.exe"
+    },
+    {
+      "name": "windows-yt-dlp-LICENSE",
+      "url": "https://raw.githubusercontent.com/yt-dlp/yt-dlp/2026.11.23/LICENSE",
+      "sha256": "7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c",
+      "kind": "file",
+      "destination": "windows/licenses/yt-dlp-LICENSE"
+    },
+    {
+      "name": "windows-deno-LICENSE",
+      "url": "https://raw.githubusercontent.com/denoland/deno/v2.9.8/LICENSE.md",
+      "sha256": "f62497fffecc0852960c8d3e6934b9db86d16396e9b604072e923892cae3a588",
+      "kind": "file",
+      "destination": "windows/licenses/deno-LICENSE"
+    }
+  ]
+}

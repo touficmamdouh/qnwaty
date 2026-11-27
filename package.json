@@ -16,7 +16,9 @@
     "desktop:build": "node desktop/build.mjs",
     "desktop:check": "tsc -p desktop/tsconfig.json --noEmit",
     "desktop:test": "node --test desktop/*.test.ts desktop/*.test.mjs",
-    "desktop:package": "npm run desktop:build && python3 desktop/package.py"
+    "desktop:package": "npm run desktop:build && python3 desktop/package.py",
+    "desktop:prepare:windows": "python desktop/prepare-tools.py --target windows",
+    "desktop:package:windows": "npm run desktop:build && python desktop/package-windows.py"
   },
   "dependencies": {
     "@base-ui/react": "^1.7.0",

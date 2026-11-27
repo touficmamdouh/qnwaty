@@ -1,11 +1,23 @@
 import { app, BrowserWindow, shell, session } from "electron";
 import type { WebContents } from "electron";
 import { readFile } from "node:fs/promises";
+import { mkdtempSync, mkdirSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { setTimeout as pause } from "node:timers/promises";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createDesktopServer } from "./server.ts";
+import { bundledTools } from "./runtime.ts";
 const root = dirname(fileURLToPath(import.meta.url));
 app.setName("Qanaaty");
+const smokeTest = process.argv.includes("--smoke-test");
+if (smokeTest) {
+  const appData =
+    process.env.QANAATY_TEST_APPDATA ??
+    mkdtempSync(join(tmpdir(), "qanaaty-smoke-"));
+  mkdirSync(appData, { recursive: true });
+  app.setPath("appData", appData);
+}
 app.setPath("userData", join(app.getPath("appData"), "Qanaaty"));
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -33,11 +45,7 @@ if (!app.requestSingleInstanceLock()) {
           );
           if (error) throw new Error(error);
         },
-        tools: {
-          ytDlp: join(root, "tools/yt-dlp"),
-          deno: join(root, "tools/deno"),
-          ffmpeg: join(root, "tools/ffmpeg"),
-        },
+        tools: bundledTools(root),
       });
       const origin = new URL(service.url).origin;
       const allowFullscreen = (
@@ -127,11 +135,34 @@ if (!app.requestSingleInstanceLock()) {
         if (new URL(url).origin !== origin) event.preventDefault();
       });
       window.once("ready-to-show", () => window?.show());
+      let responseCode = 0;
+      if (smokeTest)
+        window.webContents.on("did-navigate", (_event, _url, code) => {
+          responseCode = code;
+        });
       await window.loadURL(service.url);
+      if (smokeTest) {
+        if (responseCode !== 200)
+          throw new Error(`Renderer returned HTTP ${responseCode}`);
+        let ready = false;
+        for (let attempt = 0; attempt < 100; attempt++) {
+          ready = await window.webContents.executeJavaScript(
+            'Boolean(document.querySelector("main h1") && document.querySelector("select"))',
+          );
+          if (ready) break;
+          await pause(100);
+        }
+        if (!ready)
+          throw new Error("Renderer did not initialize the library interface");
+        console.log(
+          "PASS: packaged Electron window loaded the authenticated local renderer",
+        );
+        app.quit();
+      }
     })
     .catch((error) => {
       console.error(error);
-      app.quit();
+      app.exit(1);
     });
   app.on("window-all-closed", () => app.quit());
   app.on("before-quit", (event) => {

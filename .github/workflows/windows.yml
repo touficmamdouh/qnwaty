@@ -1,0 +1,88 @@
+name: Windows release
+on:
+  push:
+    branches: [main]
+    paths:
+      - "desktop/**"
+      - "lib/**"
+      - "tests/**"
+      - "public/**"
+      - "drizzle/**"
+      - "package*.json"
+      - ".github/workflows/windows.yml"
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish a new release after the native Windows checks pass"
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.13.0"
+          package-manager-cache: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Read application version
+        id: version
+        shell: pwsh
+        run: |
+          $version = (Get-Content desktop/version.json | ConvertFrom-Json).version
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid release version' }
+          "version=$version" >> $env:GITHUB_OUTPUT
+      - run: npm ci
+      - run: npm run desktop:prepare:windows
+      - run: npm run desktop:check
+      - run: npm run desktop:test
+      - run: python -m unittest discover -s desktop -p "test_*.py"
+      - run: node --test tests/*.test.ts
+      - run: npm run desktop:package:windows
+      - run: python desktop/verify-windows.py
+      - uses: actions/upload-artifact@v7
+        with:
+          name: qanaaty-windows-${{ steps.version.outputs.version }}
+          path: desktop/release/windows/*
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+  publish:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: qanaaty-windows-${{ needs.build.outputs.version }}
+          path: windows-release
+      - name: Publish verified Windows release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APP_VERSION: ${{ needs.build.outputs.version }}
+          RELEASE_COMMIT: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          cd windows-release
+          sha256sum --check ./*.sha256
+          cd ..
+          gh release create "v$APP_VERSION" windows-release/* --target "$RELEASE_COMMIT" --title "Qanaaty $APP_VERSION · Windows" --notes-file desktop/RELEASE-0.2.1.md --latest=false

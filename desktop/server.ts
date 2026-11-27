@@ -2,7 +2,8 @@ import { createServer } from "node:http";
 import { randomBytes, randomUUID } from "node:crypto";
 import { readFile, stat, rm } from "node:fs/promises";
 import { createReadStream, createWriteStream } from "node:fs";
-import { join, resolve, extname, basename } from "node:path";
+import { join, extname, basename } from "node:path";
+import { staticFile } from "./runtime.ts";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { openStore } from "./store.ts";
@@ -507,11 +508,8 @@ export async function createDesktopServer(options: ServerOptions) {
         json({ error: "Not found" }, 404);
         return;
       }
-      const relative = decodeURIComponent(
-          url.pathname === "/" ? "/index.html" : url.pathname,
-        ),
-        path = resolve(options.staticDir, "." + relative);
-      if (!path.startsWith(resolve(options.staticDir) + "/")) {
+      const path = staticFile(options.staticDir, url.pathname);
+      if (!path) {
         json({ error: "Not found" }, 404);
         return;
       }

@@ -1,5 +1,7 @@
 # Building the Linux AppImage
 
+For the native Windows ZIP/installer build and verification, see [WINDOWS.md](WINDOWS.md).
+
 Build baseline: Ubuntu 24.04 / Linux Mint 22 x86_64, glibc 2.39+, Python 3.12+, Node.js 24.13+ (SQLite and TypeScript type stripping), npm, `squashfs-tools`, FFmpeg, CA certificates, and Electron's desktop dependencies. This release was built with Node 26.7.0 and Ubuntu FFmpeg 6.1.1-3ubuntu5. Graphics/audio drivers remain host dependencies.
 
 ```sh

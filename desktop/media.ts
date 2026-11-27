@@ -1,5 +1,5 @@
-import { spawn, execFile } from "node:child_process";
-import type { ChildProcess } from "node:child_process";
+import { spawn, execFile, execFileSync } from "node:child_process";
+import type { ChildProcess, SpawnOptions } from "node:child_process";
 import { promisify } from "node:util";
 import { stat, rm, readdir } from "node:fs/promises";
 import { join, basename } from "node:path";
@@ -98,7 +98,7 @@ export async function resolveStream(id: string, tools: Tools) {
       "--",
       `https://www.youtube.com/watch?v=${id}`,
     ],
-    { timeout: 90_000, maxBuffer: 16_000_000 },
+    { timeout: 90_000, maxBuffer: 16_000_000, windowsHide: true },
   );
   const info = JSON.parse(stdout);
   if (!streamUrlAllowed(info.url))
@@ -111,13 +111,36 @@ export async function resolveStream(id: string, tools: Tools) {
     headers: info.http_headers ?? {},
   };
 }
-export function createDownloads(store: Store, tools: Tools) {
+type LaunchDownloader = (
+  file: string,
+  args: string[],
+  options: SpawnOptions,
+) => ChildProcess;
+export function createDownloads(
+  store: Store,
+  tools: Tools,
+  launch: LaunchDownloader = spawn,
+) {
   let active: { id: string; child: ChildProcess } | null = null,
     closed = false;
   const children = new Set<ChildProcess>();
   function stop(child: ChildProcess, signal: NodeJS.Signals) {
     try {
-      if (process.platform === "linux" && child.pid)
+      if (process.platform === "win32" && child.pid) {
+        execFileSync(
+          join(
+            process.env.SystemRoot ?? "C:\\Windows",
+            "System32",
+            "taskkill.exe",
+          ),
+          ["/PID", String(child.pid), "/T", "/F"],
+          {
+            windowsHide: true,
+            stdio: "ignore",
+            timeout: 5000,
+          },
+        );
+      } else if (process.platform === "linux" && child.pid)
         process.kill(-child.pid, signal);
       else child.kill(signal);
     } catch {
@@ -141,12 +164,13 @@ export function createDownloads(store: Store, tools: Tools) {
       .prepare("UPDATE downloads SET filename=? WHERE id=?")
       .run(filename, job.id);
     update(job.id, "running");
-    const child = spawn(
+    const child = launch(
       tools.ytDlp,
       downloadArgs(job.id, job.quality, join(store.mediaDir, filename), tools),
       {
         stdio: ["ignore", "pipe", "pipe"],
         shell: false,
+        windowsHide: true,
         detached: process.platform === "linux",
       },
     );

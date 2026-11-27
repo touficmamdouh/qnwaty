@@ -1,4 +1,5 @@
 import test from "node:test";
+import { spawn } from "node:child_process";
 import { request as httpRequest } from "node:http";
 import assert from "node:assert/strict";
 import {
@@ -7,7 +8,6 @@ import {
   writeFile,
   mkdir,
   rm,
-  chmod,
   access,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -46,17 +46,20 @@ const channel = {
 test("downloads persist failures/cancellation and remove only their own partial files", async () => {
   const dir = await mkdtemp(join(tmpdir(), "qanaaty-jobs-")),
     s = openStore(join(dir, "data"), schema),
-    fake = join(dir, "fake-downloader");
+    fake = join(dir, "fake-downloader.cjs");
   await writeFile(
     fake,
-    `#!${process.execPath}\nconst fs=require('node:fs'); const a=process.argv; const p=a[a.indexOf('-o')+1]; fs.writeFileSync(p+'.part','partial'); console.log('QANAATY 20%'); if(a.at(-1).includes('jNQXAC9IVRw')) {console.error('fixture failure');process.exit(2);} setTimeout(()=>{fs.writeFileSync(p,'complete');fs.unlinkSync(p+'.part');},a.at(-1).includes('M7lc1UVf-VE')?10000:250);`,
+    `const fs=require('node:fs'); const a=process.argv; const p=a[a.indexOf('-o')+1]; fs.writeFileSync(p+'.part','partial'); console.log('QANAATY 20%'); if(a.at(-1).includes('jNQXAC9IVRw')) {console.error('fixture failure');process.exit(2);} setTimeout(()=>{fs.writeFileSync(p,'complete');fs.unlinkSync(p+'.part');},a.at(-1).includes('M7lc1UVf-VE')?10000:250);`,
   );
-  await chmod(fake, 0o755);
-  const queue = createDownloads(s, {
-    ytDlp: fake,
-    deno: "unused",
-    ffmpeg: "unused",
-  });
+  const queue = createDownloads(
+    s,
+    {
+      ytDlp: fake,
+      deno: "unused",
+      ffmpeg: "unused",
+    },
+    (file, args, options) => spawn(process.execPath, [file, ...args], options),
+  );
   const wait = async (condition: () => boolean) => {
     for (let i = 0; i < 150; i++) {
       if (condition()) return;
@@ -108,6 +111,57 @@ test("downloads persist failures/cancellation and remove only their own partial 
     );
   } finally {
     await queue.close();
+    s.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("cancelling a download also stops its transcoder descendants", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "qanaaty عمليات "));
+  const s = openStore(join(dir, "data"), schema);
+  const fake = join(dir, "downloader.cjs"),
+    heartbeat = join(dir, "heartbeat"),
+    pidfile = join(dir, "pid");
+  await writeFile(
+    fake,
+    `
+    const fs = require('node:fs'), {spawn} = require('node:child_process');
+    const child = spawn(process.execPath, ['-e', ${JSON.stringify(`setInterval(()=>require('node:fs').writeFileSync(${JSON.stringify(heartbeat)},String(Date.now())),30)`)}], {stdio:'ignore',windowsHide:true});
+    fs.writeFileSync(${JSON.stringify(pidfile)},String(child.pid));
+    setInterval(()=>console.log('QANAATY 20%'),30);
+  `,
+  );
+  const queue = createDownloads(
+    s,
+    { ytDlp: fake, deno: "unused", ffmpeg: "unused" },
+    (file, args, options) => spawn(process.execPath, [file, ...args], options),
+  );
+  const pause = () => new Promise((resolve) => setTimeout(resolve, 100));
+  try {
+    queue.add("M7lc1UVf-VE", "Child process", 360);
+    for (let i = 0; i < 30; i++) {
+      if (await readFile(heartbeat, "utf8").catch(() => "")) break;
+      await pause();
+    }
+    assert.ok(await readFile(heartbeat, "utf8"));
+    queue.cancel("M7lc1UVf-VE");
+    await queue.close();
+    await pause();
+    const stopped = await readFile(heartbeat, "utf8");
+    await pause();
+    assert.equal(
+      await readFile(heartbeat, "utf8"),
+      stopped,
+      "A transcoder continued after cancellation",
+    );
+  } finally {
+    await queue.close();
+    const pid = Number(await readFile(pidfile, "utf8").catch(() => "0"));
+    if (pid) {
+      try {
+        process.kill(pid, "SIGKILL");
+      } catch {}
+    }
     s.close();
     await rm(dir, { recursive: true, force: true });
   }
@@ -292,6 +346,14 @@ test("local service rejects unauthenticated/foreign-origin access and serves sav
     assert.equal((await fetch(base + "/api/library")).status, 401);
     const boot = await fetch(server.url, { redirect: "manual" });
     const cookie = boot.headers.get("set-cookie")!.split(";")[0];
+    const page = await fetch(base + "/", { headers: { cookie } });
+    assert.equal(page.status, 200);
+    assert.equal(await page.text(), "<h1>Qanaaty</h1>");
+    assert.notEqual(
+      (await fetch(base + "/%5c..%5cschema.sql", { headers: { cookie } }))
+        .status,
+      200,
+    );
     const slowUpload = httpRequest(base + "/api/portable", {
       method: "POST",
       headers: {
