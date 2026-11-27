@@ -220,18 +220,38 @@ details > p {
   block-size: 22px;
   flex-shrink: 0;
 }
-.hero-download > p:not(.free) {
+.hero-download .download {
+  inline-size: 100%;
+}
+.download-secondary {
+  background: transparent;
+  color: var(--ink);
+  border-color: #aab2bf;
+}
+.download-secondary:hover {
+  background: #e9ecf0;
+  border-color: var(--muted);
+}
+.platform-details {
   color: var(--muted);
   font-size: 0.8rem;
-  margin-block: 12px;
+  margin-block-start: 10px;
 }
 .release-links {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px 20px;
+  gap: 4px 20px;
   align-items: center;
   font-size: 0.8rem;
   color: var(--muted);
+}
+.release-links a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 44px;
+}
+.linux-download {
+  margin-block-start: 20px;
 }
 .free {
   font-size: 0.78rem;
@@ -653,9 +673,6 @@ footer {
   }
   .download {
     padding-inline: 16px;
-  }
-  .hero-download .download {
-    inline-size: 100%;
   }
   .local h2 {
     font-size: 1.8rem;
