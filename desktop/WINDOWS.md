@@ -4,8 +4,8 @@ Windows 10 (1809 or newer) / Windows 11, x64. The application supports Arabic an
 
 ## Install or run without installation
 
-- Installer: open `Qanaaty-0.2.1-windows-x64-setup.exe`. It installs for the current user without administrator access. A Start menu shortcut is created; the desktop shortcut is optional.
-- Portable ZIP: extract **the entire** `Qanaaty-0.2.1-windows-x64-portable.zip`, then open `Qanaaty/Qanaaty.exe`. Keep the other files and folders beside the executable. Do not run it from inside the ZIP.
+- Installer: open `Qanaaty-0.2.4-windows-x64-setup.exe`. It installs for the current user without administrator access. A Start menu shortcut is created; the desktop shortcut is optional.
+- Portable ZIP: extract **the entire** `Qanaaty-0.2.4-windows-x64-portable.zip`, then open `Qanaaty/Qanaaty.exe`. Keep the other files and folders beside the executable. Do not run it from inside the ZIP.
 
 المثبّت يثبت البرنامج للمستخدم الحالي. وللنسخة المحمولة، فك ضغط الملف بالكامل ثم افتح `Qanaaty.exe` من مجلد Qanaaty، مع الاحتفاظ بباقي الملفات بجواره. اختر العربية أو English من محدد اللغة داخل التطبيق.
 
@@ -26,8 +26,8 @@ Playback and refresh need internet; completed downloads and the saved library wo
 In PowerShell, from the download folder:
 
 ```powershell
-Get-FileHash .\Qanaaty-0.2.1-windows-x64-setup.exe -Algorithm SHA256
-Get-Content .\Qanaaty-0.2.1-windows-x64-setup.exe.sha256
+Get-FileHash .\Qanaaty-0.2.4-windows-x64-setup.exe -Algorithm SHA256
+Get-Content .\Qanaaty-0.2.4-windows-x64-setup.exe.sha256
 ```
 
 Compare the hash with the adjacent `.sha256` file. Use the portable ZIP filename for that edition.
@@ -46,6 +46,6 @@ npm run desktop:package:windows
 python desktop/verify-windows.py
 ```
 
-Output: `desktop/release/windows/`, containing the ZIP, installer and their `.sha256` files. The installer compiler is Inno Setup 7.1.1, installed only in the ignored build cache. The workflow `Windows release` builds on a native Windows runner; publication is a separate manually requested job after all verification passes. A new version must use a new release tag; existing releases are never overwritten.
+Output: `desktop/release/windows/`, containing the ZIP, installer and their `.sha256` files. The installer compiler is Inno Setup 7.1.1, installed only in the ignored build cache. The `Desktop release` workflow builds on native Linux and Windows runners, verifies both builds and checksums, then publishes the GitHub release when both pass. Each version uses a new release tag; existing releases are never overwritten.
 
 The automated native check exercises both distributions from paths with spaces and Arabic, runs the packaged tools and SQLite/media archive self-test, opens the Electron window with an isolated test profile, and installs/uninstalls the per-user edition. It does not replace hands-on playback testing on your own Windows 10/11 hardware.

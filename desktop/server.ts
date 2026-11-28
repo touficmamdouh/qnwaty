@@ -41,6 +41,12 @@ import {
 } from "./management.ts";
 import { rawVideo, videoForDownload } from "./download-video.ts";
 import { readStorage } from "./storage.ts";
+import {
+  injectThemePreference,
+  isThemePreference,
+  readThemePreference,
+  saveThemePreference,
+} from "./theme-preferences.ts";
 export type ServerOptions = {
   dataDir: string;
   staticDir: string;
@@ -189,6 +195,7 @@ export async function createDesktopServer(options: ServerOptions) {
             playbackMode: mode,
             playbackQuality: quality,
             playerBackend,
+            theme,
           } = JSON.parse(body.toString());
           if (language !== undefined && !["ar", "en"].includes(language))
             throw new Error("Invalid language");
@@ -201,11 +208,14 @@ export async function createDesktopServer(options: ServerOptions) {
             !["youtube", "custom"].includes(playerBackend)
           )
             throw new Error("Invalid player");
+          if (theme !== undefined && !isThemePreference(theme))
+            throw new Error("Invalid theme");
           if (
             language === undefined &&
             mode === undefined &&
             quality === undefined &&
-            playerBackend === undefined
+            playerBackend === undefined &&
+            theme === undefined
           )
             throw new Error("No preference supplied");
           for (const [key, value] of [
@@ -223,6 +233,7 @@ export async function createDesktopServer(options: ServerOptions) {
                   "INSERT INTO preferences(key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
                 )
                 .run(key, value);
+          if (theme !== undefined) saveThemePreference(store.sql, theme);
         }
         const pref = (key: string) =>
           (
@@ -237,6 +248,7 @@ export async function createDesktopServer(options: ServerOptions) {
           playbackQuality: savedPlaybackQuality(pref("playbackQuality")),
           playerBackend:
             pref("playerBackend") === "custom" ? "custom" : "youtube",
+          theme: readThemePreference(store.sql),
         });
         return;
       }
@@ -644,10 +656,18 @@ export async function createDesktopServer(options: ServerOptions) {
         return;
       }
       const data = await readFile(path);
+      const responseData = extname(path) === ".html"
+        ? Buffer.from(
+            injectThemePreference(
+              data.toString("utf8"),
+              readThemePreference(store.sql),
+            ),
+          )
+        : data;
       res.writeHead(200, {
         "Content-Type": MIME[extname(path)] ?? "application/octet-stream",
       });
-      res.end(req.method === "HEAD" ? undefined : data);
+      res.end(req.method === "HEAD" ? undefined : responseData);
     } catch (e) {
       if (!res.headersSent)
         json(

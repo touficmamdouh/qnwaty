@@ -25,6 +25,12 @@ import type { Language, Key } from "./i18n";
 import type { LibraryState, Video, Channel } from "../lib/types";
 import type { Download as DownloadJob } from "./store";
 import type { PlaybackMode } from "./playback";
+import type { ThemePreference } from "./theme";
+import {
+  applyResolvedTheme,
+  applyThemePreference,
+  subscribeToSystemTheme,
+} from "./theme";
 import { createBackup, prepareImport } from "../lib/backup";
 import {
   parseSubscriptionsCsv,
@@ -118,6 +124,7 @@ function App() {
     activePlaybackMode: PlaybackMode;
     playbackQuality: number;
     playerBackend: "youtube" | "custom";
+    theme: ThemePreference;
   } | null>(null);
   const [quality, setQuality] = useState(720),
     [network, setNetwork] = useState(navigator.onLine),
@@ -137,6 +144,20 @@ function App() {
       localStorage.setItem("qanaaty-language", lang);
     } catch {}
   }, [lang]);
+  useEffect(() => {
+    const preference = playbackPreferences?.theme;
+    if (!preference) return;
+    const media =
+      typeof window.matchMedia === "function"
+        ? window.matchMedia("(prefers-color-scheme: dark)")
+        : null;
+    const root = document.documentElement;
+    applyThemePreference(preference, media?.matches ?? true, root);
+    if (preference === "system" && media)
+      return subscribeToSystemTheme(media, (theme) =>
+        applyResolvedTheme(theme, root),
+      );
+  }, [playbackPreferences?.theme]);
   async function api(path: string, body?: unknown): Promise<any> {
     const r = await fetch(path, {
       ...(body !== undefined
@@ -738,6 +759,32 @@ function App() {
           )}
           {view.kind === "settings" ? (
             <div className="settings-page">
+              <section>
+                <h2>{t.appearance}</h2>
+                {playbackPreferences && (
+                  <>
+                    <label htmlFor="appearance-theme">{t.theme}</label>
+                    <select
+                      id="appearance-theme"
+                      value={playbackPreferences.theme}
+                      disabled={busy}
+                      onChange={(e) => {
+                        const theme = e.target.value as ThemePreference;
+                        void run(async () =>
+                          setPlaybackPreferences(
+                            await api("/api/preferences", { theme }),
+                          ),
+                        );
+                      }}
+                    >
+                      <option value="dark">{t.themeDark}</option>
+                      <option value="light">{t.themeLight}</option>
+                      <option value="system">{t.themeSystem}</option>
+                    </select>
+                    <p>{t.themeHelp}</p>
+                  </>
+                )}
+              </section>
               <section>
                 <h2>{t.storage}</h2>
                 <p>{t.localNote}</p>
