@@ -10,6 +10,10 @@ type Entry = {
   title?: string;
   timestamp?: number;
   duration?: number;
+  url?: string;
+  webpage_url?: string;
+  is_short?: unknown;
+  kind?: unknown;
 };
 type Catalog = { channel_id?: string; entries?: Entry[] };
 type Dependencies = {
@@ -50,6 +54,22 @@ function entries(catalog: Catalog, channelId: string): Entry[] {
     (e) => e && typeof e.id === "string" && VIDEO_ID.test(e.id),
   );
 }
+function isShort(entry: Entry): boolean {
+  if (entry.kind === "short" || entry.is_short === true) return true;
+  return [entry.url, entry.webpage_url].some((value) => {
+    if (typeof value !== "string") return false;
+    try {
+      const url = new URL(value, "https://www.youtube.com");
+      return (
+        ["youtube.com", "www.youtube.com", "m.youtube.com"].includes(
+          url.hostname,
+        ) && /^\/shorts\/[A-Za-z0-9_-]{11}(?:\/|$)/i.test(url.pathname)
+      );
+    } catch {
+      return false;
+    }
+  });
+}
 export async function fetchRecentChannel(
   input: string,
   tools: Tools,
@@ -57,20 +77,9 @@ export async function fetchRecentChannel(
 ): Promise<ChannelResult> {
   const feed = await (deps.fetchFeed ?? fetchChannel)(input);
   const read = deps.readCatalog ?? ((url: string) => readCatalog(url, tools));
-  const shortsUrl = `https://www.youtube.com/channel/${feed.id}/shorts`;
-  const [uploads, shorts] = await Promise.all([
-    read(`https://www.youtube.com/playlist?list=UU${feed.id.slice(2)}`),
-    read(shortsUrl).catch((e: unknown) => {
-      const stderr = (e as { stderr?: string })?.stderr;
-      if (
-        typeof stderr === "string" &&
-        /This channel does not have a shorts tab\b/.test(stderr)
-      )
-        return { entries: [] };
-      throw e;
-    }),
-  ]);
-  const shortIds = new Set(entries(shorts, feed.id).map((e) => e.id));
+  const uploads = await read(
+    `https://www.youtube.com/channel/${feed.id}/videos`,
+  );
   const exact = new Map(feed.videos.map((v) => [v.id, v]));
   const seen = new Set<string>();
   const videos: VideoInput[] = [];
@@ -78,6 +87,7 @@ export async function fetchRecentChannel(
     const id = entry.id!;
     if (seen.has(id)) continue;
     seen.add(id);
+    if (isShort(entry)) continue;
     const known = exact.get(id);
     const timestamp =
       typeof entry.timestamp === "number" &&
@@ -101,7 +111,7 @@ export async function fetchRecentChannel(
       channelTitle: feed.title,
       publishedAt:
         known?.publishedAt ?? new Date((timestamp ?? 0) * 1000).toISOString(),
-      kind: shortIds.has(id) ? "short" : "video",
+      kind: "video",
       ...(duration ? { duration } : {}),
       ...(!known
         ? {

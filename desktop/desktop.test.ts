@@ -25,6 +25,16 @@ import { swapPlaylistEntries } from "./local-library.ts";
 import { ar, en } from "./i18n.ts";
 import { createDesktopServer } from "./server.ts";
 
+type PlaylistHttpReply = {
+  state: {
+    playlists: Array<{ name: string }>;
+    entries: Array<{ position: number; videoId: string }>;
+  };
+  management: unknown;
+  importedCount?: number;
+  skippedCount?: number;
+};
+
 const schema = await readFile(
   new URL("../drizzle/0000_same_reaper.sql", import.meta.url),
   "utf8",
@@ -339,11 +349,22 @@ test("local service rejects unauthenticated/foreign-origin access and serves sav
   const dir = await mkdtemp(join(tmpdir(), "qanaaty-http-"));
   await mkdir(join(dir, "static"));
   await writeFile(join(dir, "static/index.html"), "<h1>Qanaaty</h1>");
+  const videoFetcherInputs: string[] = [];
   const server = await createDesktopServer({
     dataDir: join(dir, "data"),
     staticDir: join(dir, "static"),
     schema,
     tools: { ytDlp: "not-used", deno: "not-used", ffmpeg: "not-used" },
+    videoFetcher: async (input) => {
+      videoFetcherInputs.push(input);
+      return {
+        id: "M7lc1UVf-VE",
+        title: "Short",
+        channelId: null,
+        channelTitle: "Example",
+        publishedAt: "2026-11-28T00:00:00Z",
+      };
+    },
   });
   try {
     const base = new URL(server.url).origin;
@@ -353,6 +374,17 @@ test("local service rejects unauthenticated/foreign-origin access and serves sav
     const page = await fetch(base + "/", { headers: { cookie } });
     assert.equal(page.status, 200);
     assert.equal(await page.text(), "<h1>Qanaaty</h1>");
+    const shortVideo = await fetch(base + "/api/library", {
+      method: "POST",
+      headers: { cookie, origin: base, "content-type": "application/json" },
+      body: JSON.stringify({
+        type: "video.add",
+        input: "https://www.youtube.com/shorts/M7lc1UVf-VE",
+      }),
+    });
+    assert.equal(shortVideo.status, 400);
+    assert.deepEqual(videoFetcherInputs, []);
+    assert.equal((await loadLibrary(server.store.db, "local")).videos.length, 0);
     assert.notEqual(
       (await fetch(base + "/%5c..%5cschema.sql", { headers: { cookie } }))
         .status,
@@ -569,6 +601,94 @@ test("local service rejects unauthenticated/foreign-origin access and serves sav
       200,
     );
     assert.equal(server.store.downloads().length, 0);
+  } finally {
+    await server.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("imports YouTube playlist snapshots through the authenticated library mutation", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "qanaaty-playlist-http-"));
+  await mkdir(join(dir, "static"));
+  await writeFile(join(dir, "static/index.html"), "<h1>Qanaaty</h1>");
+  let shouldFail = false;
+  const fetchedInputs: string[] = [];
+  const server = await createDesktopServer({
+    dataDir: join(dir, "data"),
+    staticDir: join(dir, "static"),
+    schema,
+    tools: { ytDlp: "not-used", deno: "not-used", ffmpeg: "not-used" },
+    youtubePlaylistFetcher: async (input) => {
+      fetchedInputs.push(input);
+      if (shouldFail) throw new Error("Source is unavailable");
+      return {
+        title: "Imported order",
+        videos: [
+          {
+            id: "BaW_jenozKc",
+            title: "First",
+            channelId: null,
+            channelTitle: "YouTube",
+            publishedAt: "2026-11-20T00:00:00.000Z",
+          },
+          {
+            id: "M7lc1UVf-VE",
+            title: "Second",
+            channelId: null,
+            channelTitle: "YouTube",
+            publishedAt: "2026-11-20T00:00:00.000Z",
+          },
+        ],
+        skippedCount: 1,
+      };
+    },
+  });
+  try {
+    const boot = await fetch(server.url, { redirect: "manual" });
+    const cookie = boot.headers.get("set-cookie")!.split(";")[0]!;
+    const base = new URL(server.url).origin;
+    const postImport = (input: unknown) =>
+      fetch(base + "/api/library", {
+        method: "POST",
+        headers: { cookie, origin: base, "content-type": "application/json" },
+        body: JSON.stringify({ type: "playlist.import", input }),
+      });
+
+    const malformed = await postImport(42);
+    assert.equal(malformed.status, 400);
+    assert.equal(fetchedInputs.length, 0);
+
+    const before = (await (
+      await fetch(base + "/api/library", { headers: { cookie } })
+    ).json()) as PlaylistHttpReply;
+    shouldFail = true;
+    const failed = await postImport("https://www.youtube.com/playlist?list=PL1234567890abcdefghijk");
+    assert.equal(failed.status, 400);
+    const afterFailure = (await (
+      await fetch(base + "/api/library", { headers: { cookie } })
+    ).json()) as PlaylistHttpReply;
+    assert.deepEqual(afterFailure.state, before.state);
+    assert.deepEqual(afterFailure.management, before.management);
+
+    shouldFail = false;
+    const response = await postImport(
+      " https://www.youtube.com/playlist?list=PL1234567890abcdefghijk ",
+    );
+    assert.equal(response.status, 200);
+    const result = (await response.json()) as PlaylistHttpReply;
+    assert.equal(result.importedCount, 2);
+    assert.equal(result.skippedCount, 1);
+    assert.equal(result.state.playlists[0].name, "Imported order");
+    assert.deepEqual(
+      [...result.state.entries]
+        .sort((a, b) => a.position - b.position)
+        .map((entry) => entry.videoId),
+      ["BaW_jenozKc", "M7lc1UVf-VE"],
+    );
+    assert.deepEqual(fetchedInputs, [
+      "https://www.youtube.com/playlist?list=PL1234567890abcdefghijk",
+      "https://www.youtube.com/playlist?list=PL1234567890abcdefghijk",
+    ]);
   } finally {
     await server.close();
     await rm(dir, { recursive: true, force: true });

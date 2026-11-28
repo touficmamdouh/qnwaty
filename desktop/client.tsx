@@ -88,6 +88,7 @@ type View = {
 type Modal =
   | ManagementAction
   | { kind: "add"; entity: "channel" | "video" | "group" | "playlist" }
+  | { kind: "playlist-import" }
   | { kind: "rename"; entity: "group" | "playlist"; id: string; name: string }
   | { kind: "confirm"; command: Record<string, unknown>; download?: boolean }
   | { kind: "groups"; channel: Channel }
@@ -264,7 +265,7 @@ function App() {
   }
   async function run(
     action: () => Promise<unknown>,
-    success = t.saved,
+    success: string | (() => string) = t.saved,
     close = false,
   ) {
     if (lock.current) return;
@@ -276,7 +277,7 @@ function App() {
     setNotice("");
     try {
       await action();
-      setNotice(success);
+      setNotice(typeof success === "function" ? success() : success);
       if (close) setModal(null);
     } catch (e) {
       const text =
@@ -411,9 +412,15 @@ function App() {
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (!modal) return;
+    let importedCount: number | undefined;
+    let skippedCount: number | undefined;
     await run(
       async () => {
-        if (modal.kind === "add")
+        if (modal.kind === "playlist-import") {
+          const result = await mutate({ type: "playlist.import", input });
+          importedCount = result.importedCount;
+          skippedCount = result.skippedCount;
+        } else if (modal.kind === "add")
           await mutate(
             modal.entity === "channel" || modal.entity === "video"
               ? { type: `${modal.entity}.add`, input }
@@ -465,7 +472,12 @@ function App() {
           }
         }
       },
-      t.saved,
+      () =>
+        importedCount === undefined || skippedCount === undefined
+          ? t.saved
+          : t.playlistImportResult
+              .replace("{count}", String(importedCount))
+              .replace("{skipped}", String(skippedCount)),
       true,
     );
   }
@@ -1744,14 +1756,16 @@ function App() {
                       ? modal.download
                         ? t.deleteDownload
                         : t.deleteConfirm
-                      : modal?.kind === "add"
-                        ? {
-                            channel: t.addChannel,
-                            video: t.addVideo,
-                            group: t.createGroup,
-                            playlist: t.createPlaylist,
-                          }[modal.entity]
-                        : ""}
+                      : modal?.kind === "playlist-import"
+                        ? t.importYoutubePlaylist
+                        : modal?.kind === "add"
+                          ? {
+                              channel: t.addChannel,
+                              video: t.addVideo,
+                              group: t.createGroup,
+                              playlist: t.createPlaylist,
+                            }[modal.entity]
+                          : ""}
           </h1>
           <button aria-label={t.close} onClick={() => setModal(null)}>
             <X />
@@ -1876,7 +1890,36 @@ function App() {
         ) : (
           modal && (
             <form onSubmit={submit}>
-              {modal.kind === "add" || modal.kind === "rename" ? (
+              {modal.kind === "playlist-import" ? (
+                <div className="playlist-import-form">
+                  <label>
+                    {t.youtubePlaylistUrl}
+                    <input
+                      type="url"
+                      inputMode="url"
+                      dir="ltr"
+                      required
+                      maxLength={500}
+                      autoFocus
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      aria-describedby="playlist-import-help"
+                      value={input}
+                      disabled={busy}
+                      onChange={(event) => setInput(event.target.value)}
+                    />
+                  </label>
+                  <p id="playlist-import-help" className="muted">
+                    {t.youtubePlaylistHelp}
+                  </p>
+                  {busy && (
+                    <div className="playlist-import-progress" role="status" aria-live="polite">
+                      <progress aria-label={t.fetchingPlaylist} />
+                      <p>{t.fetchingPlaylist}</p>
+                    </div>
+                  )}
+                </div>
+              ) : modal.kind === "add" || modal.kind === "rename" ? (
                 <label>
                   {modal.kind === "add" &&
                   ["channel", "video"].includes(modal.entity)
@@ -1941,6 +1984,20 @@ function App() {
                     : t.deleteText}
                 </p>
               )}
+              {modal.kind === "add" && modal.entity === "playlist" && (
+                <div className="playlist-import-entry">
+                  <div>
+                    <strong>{t.haveYoutubePlaylist}</strong>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => open({ kind: "playlist-import" })}
+                  >
+                    {t.importYoutubePlaylist}
+                  </button>
+                </div>
+              )}
               {modalError && (
                 <p role="alert" className="error">
                   {modalError}
@@ -1969,6 +2026,8 @@ function App() {
                         : t.trashAction
                     : modal.kind === "confirm"
                       ? t.remove
+                      : modal.kind === "playlist-import"
+                        ? t.importYoutubePlaylist
                       : t.save}
                 </button>
               </div>

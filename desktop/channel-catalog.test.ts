@@ -27,53 +27,50 @@ const uploads = {
     url: `https://www.youtube.com/watch?v=${id(i + 1)}`,
   })),
 };
-test("gets the latest twenty combined uploads and uses Shorts membership, never duration", async () => {
+test("reads the Videos tab without requesting Shorts and skips explicit Shorts defensively", async () => {
+  const urls: string[] = [];
+  const entries = [
+    { ...uploads.entries[0], url: `https://www.youtube.com/shorts/${id(1)}` },
+    { ...uploads.entries[1], is_short: true },
+    ...uploads.entries.slice(2),
+  ];
   const result = await fetchRecentChannel(cid, tools, {
     fetchFeed: async () => feed,
-    readCatalog: async (url) =>
-      url.includes("/shorts")
-        ? { channel_id: cid, entries: [{ id: id(2) }] }
-        : uploads,
+    readCatalog: async (url) => {
+      urls.push(url);
+      return { ...uploads, entries };
+    },
   });
   assert.equal(result.videos.length, 20);
+  assert.equal(urls.length, 1);
+  assert.match(urls[0]!, /\/channel\/UC[A-Za-z0-9_-]{22}\/videos$/);
+  assert.equal(urls.some((url) => url.includes("/shorts")), false);
   assert.deepEqual(
     result.videos.map((v) => v.id),
-    Array.from({ length: 20 }, (_, i) => id(i + 1)),
+    Array.from({ length: 20 }, (_, i) => id(i + 3)),
   );
-  assert.equal(result.videos[0].kind, "video");
-  assert.equal(result.videos[1].kind, "short");
-  assert.equal(result.videos[0].publishedAt, feed.videos[0].publishedAt);
-  assert.equal(result.videos[0].duration, 40);
-  assert.equal(result.videos[1].duration, 126);
-  assert.equal(result.videos[0].datePrecision, undefined);
-  assert.equal(result.videos[1].datePrecision, "approximate");
+  assert.ok(result.videos.every((video) => video.kind === "video"));
+  assert.equal(
+    result.videos[0].publishedAt,
+    new Date((1795694400 - 2 * 86400) * 1000).toISOString(),
+  );
+  assert.equal(result.videos[0].duration, 126);
 });
-test("a channel without a Shorts tab is valid; network failure must not classify Shorts as videos", async () => {
-  const deps = {
+test("uses explicit short metadata rather than duration when filtering channel uploads", async () => {
+  const result = await fetchRecentChannel(cid, tools, {
     fetchFeed: async () => feed,
-    readCatalog: async (url: string) => {
-      if (url.includes("/shorts"))
-        throw Object.assign(Error("missing"), {
-          stderr: "ERROR: This channel does not have a shorts tab",
-        });
-      return uploads;
-    },
-  };
-  assert.ok(
-    (await fetchRecentChannel(cid, tools, deps)).videos.every(
-      (v) => v.kind === "video",
-    ),
-  );
-  await assert.rejects(
-    fetchRecentChannel(cid, tools, {
-      ...deps,
-      readCatalog: async (url: string) => {
-        if (url.includes("/shorts")) throw Error("connection failed");
-        return uploads;
-      },
+    readCatalog: async () => ({
+      ...uploads,
+      entries: [
+        { ...uploads.entries[0], kind: "short", duration: 900 },
+        { ...uploads.entries[1], kind: "video", duration: 30 },
+        ...uploads.entries.slice(2),
+      ],
     }),
-    /connection failed/,
-  );
+  });
+  assert.equal(result.videos.some((video) => video.id === id(1)), false);
+  assert.equal(result.videos[0]?.id, id(2));
+  assert.equal(result.videos[0]?.kind, "video");
 });
 test("rejects another channel and malformed catalog rather than silently saving bad data", async () => {
   await assert.rejects(

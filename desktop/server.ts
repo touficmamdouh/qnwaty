@@ -41,6 +41,9 @@ import {
 } from "./management.ts";
 import { rawVideo, videoForDownload } from "./download-video.ts";
 import { readStorage } from "./storage.ts";
+import type { VideoInput } from "../lib/types.ts";
+import { fetchYouTubePlaylist } from "./youtube-playlist.ts";
+import { saveYouTubePlaylistSnapshot } from "./local-playlist-import.ts";
 import {
   injectAccessibilityPreferences,
   isAccessibilityPreference,
@@ -61,6 +64,11 @@ export type ServerOptions = {
   port?: number;
   activePlaybackMode?: PlaybackMode;
   openFolder?: (kind: "library" | "downloads") => Promise<void>;
+  youtubePlaylistFetcher?: (
+    input: string,
+    tools: Tools,
+  ) => Promise<{ title: string; videos: VideoInput[]; skippedCount: number }>;
+  videoFetcher?: typeof fetchVideo;
 };
 const MIME: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -70,6 +78,20 @@ const MIME: Record<string, string> = {
   ".png": "image/png",
   ".svg": "image/svg+xml",
 };
+function isYouTubeShortUrl(input: string): boolean {
+  try {
+    const url = new URL(input);
+    return (
+      url.protocol === "https:" &&
+      ["youtube.com", "www.youtube.com", "m.youtube.com"].includes(
+        url.hostname,
+      ) &&
+      /^\/shorts\/[A-Za-z0-9_-]{11}(?:\/|$)/i.test(url.pathname)
+    );
+  } catch {
+    return false;
+  }
+}
 export async function createDesktopServer(options: ServerOptions) {
   const activePlaybackMode =
     options.activePlaybackMode ?? startupPlaybackMode(options.dataDir);
@@ -353,6 +375,20 @@ export async function createDesktopServer(options: ServerOptions) {
         }
         if (body) {
           const command = JSON.parse(body.toString());
+          if (command.type === "playlist.import") {
+            const input = text(command.input, 500);
+            const snapshot = await (
+              options.youtubePlaylistFetcher ?? fetchYouTubePlaylist
+            )(input, options.tools);
+            const imported = await saveYouTubePlaylistSnapshot(store, snapshot);
+            json({
+              ...(await readManagedLibrary(store)),
+              playlistId: imported.playlistId,
+              importedCount: imported.importedCount,
+              skippedCount: imported.skippedCount,
+            });
+            return;
+          }
           if (command.type === "channel.delete") command.type = "channel.trash";
           if (MANAGEMENT_COMMANDS.has(command.type)) {
             if (command.removeFiles && exporting)
@@ -408,13 +444,10 @@ export async function createDesktopServer(options: ServerOptions) {
             return;
           }
           if (command.type === "video.add") {
-            const v = await fetchVideo(text(command.input, 500));
-            if (
-              /^https:\/\/(?:www\.|m\.)?youtube\.com\/shorts\//.test(
-                command.input,
-              )
-            )
-              v.kind = "short";
+            const input = text(command.input, 500);
+            if (isYouTubeShortUrl(input))
+              throw Error("لا يدعم قنواتي إضافة فيديوهات Shorts.");
+            const v = await (options.videoFetcher ?? fetchVideo)(input);
             await saveVideo(store.db, "local", v);
             store.sql.prepare("DELETE FROM video_state WHERE id=?").run(v.id);
             json(await readManagedLibrary(store));

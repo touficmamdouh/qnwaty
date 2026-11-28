@@ -961,6 +961,36 @@ dialog::backdrop {
   width: 100%;
   font-size: 16px;
 }
+.playlist-import-form {
+  display: grid;
+  gap: 12px;
+}
+.playlist-import-form > .muted,
+.playlist-import-progress p {
+  margin: 0;
+  color: var(--muted);
+}
+.playlist-import-progress {
+  display: grid;
+  gap: 7px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.playlist-import-progress progress {
+  width: 100%;
+  height: 6px;
+  accent-color: var(--action);
+}
+.playlist-import-entry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 16px 0;
+  border-block: 1px solid var(--border);
+}
 .form-modal fieldset {
   border: 0;
   padding: 0;

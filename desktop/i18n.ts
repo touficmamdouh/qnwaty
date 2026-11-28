@@ -113,6 +113,14 @@ export const en = {
   addVideo: "Add video",
   createGroup: "Create group",
   createPlaylist: "Create playlist",
+  haveYoutubePlaylist: "Have a playlist already?",
+  importYoutubePlaylist: "Import a YouTube playlist",
+  youtubePlaylistUrl: "YouTube playlist URL",
+  youtubePlaylistHelp:
+    "Paste a public or unlisted playlist link. Private playlists are not supported.",
+  fetchingPlaylist: "Reading playlist videos…",
+  playlistImportResult:
+    "Imported {count} videos; skipped {skipped} Shorts or unavailable entries.",
   rename: "Rename",
   remove: "Remove",
   cancel: "Cancel",
@@ -123,7 +131,7 @@ export const en = {
   search: "Search your library",
   refresh: "Refresh channels",
   refreshNote:
-    "Refresh checks the latest 20 uploads per channel and classifies videos and Shorts. Previously collected videos remain in your library.",
+    "Refresh keeps the latest 20 regular videos per channel. Shorts are skipped; previously collected items remain in your library.",
   newest: "Newest first",
   oldest: "Oldest first",
   byTitle: "Title",
@@ -375,6 +383,14 @@ export const ar: Record<Key, string> = {
   addVideo: "إضافة فيديو",
   createGroup: "إنشاء مجموعة",
   createPlaylist: "إنشاء قائمة",
+  haveYoutubePlaylist: "عندك قائمة تشغيل جاهزة؟",
+  importYoutubePlaylist: "استيراد قائمة YouTube",
+  youtubePlaylistUrl: "رابط قائمة YouTube",
+  youtubePlaylistHelp:
+    "ألصق رابط قائمة عامة أو غير مدرجة. القوائم الخاصة غير مدعومة.",
+  fetchingPlaylist: "جاري قراءة فيديوهات القائمة…",
+  playlistImportResult:
+    "تم استيراد {count} فيديو، وتخطي {skipped} شورت أو فيديو غير متاح.",
   rename: "إعادة تسمية",
   remove: "إزالة",
   cancel: "إلغاء",
@@ -385,7 +401,7 @@ export const ar: Record<Key, string> = {
   search: "ابحث في مكتبتك",
   refresh: "تحديث القنوات",
   refreshNote:
-    "التحديث يجلب آخر 20 عنصرًا لكل قناة ويصنّف الفيديوهات والريلز. تظل الفيديوهات المجمّعة سابقًا محفوظة في مكتبتك.",
+    "التحديث يحتفظ بآخر 20 فيديو عاديًا لكل قناة ويتخطى الشورتس. تظل العناصر المجمّعة سابقًا محفوظة في مكتبتك.",
   newest: "الأحدث أولًا",
   oldest: "الأقدم أولًا",
   byTitle: "العنوان",

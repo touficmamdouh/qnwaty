@@ -7,14 +7,14 @@ An independent local video library with Arabic and English interfaces, channel g
 Target: Linux Mint 22 / Ubuntu 24.04, x86_64. The desktop environment, glibc 2.39+, graphics/audio drivers and CA certificates come from the host. Electron 45.5.0, SQLite, yt-dlp, Deno, FFmpeg and Readex Pro are bundled.
 
 ```sh
-chmod +x Qanaaty-0.2.5-x86_64.AppImage
-./Qanaaty-0.2.5-x86_64.AppImage
+chmod +x Qanaaty-0.2.6-x86_64.AppImage
+./Qanaaty-0.2.6-x86_64.AppImage
 ```
 
 If FUSE is unavailable:
 
 ```sh
-./Qanaaty-0.2.5-x86_64.AppImage --appimage-extract-and-run
+./Qanaaty-0.2.6-x86_64.AppImage --appimage-extract-and-run
 ```
 
 Use the Language selector to switch between العربية and English. Data is normally under Electron's userData directory (`~/.config/Qanaaty/library` on this Linux target), separate from the application file. Keep that directory backed up. Removing or replacing the AppImage does not erase the library.
@@ -37,18 +37,20 @@ In Settings, export a `.qanaaty` file with either library metadata only or compl
 
 Settings include accessibility controls for interface size (100–200%), high contrast, reduced motion and a stronger keyboard focus outline. Video cards identify regular videos and Shorts with distinct icons, show watch state and progress, and display duration when it is known. The **Recently added** view sorts by when an item entered the local library.
 
+Use **Create playlist → Import a YouTube playlist** to make a one-time local copy of a public or unlisted playlist. The import keeps source order, skips duplicate, unavailable and Shorts entries, and does not sync later changes from YouTube. Private playlists are not supported. Refreshing a channel reads its Videos tab only; Shorts are not collected. Explicit Shorts links cannot be added as standalone videos.
+
 من الإعدادات صدّر المكتبة وحدها أو مع الفيديوهات المنزّلة. انقل ملف `.qanaaty` الناتج للجهاز الآخر ثم استورده. الاستيراد يدمج البيانات ويحافظ على العناصر الحالية. التصدير لا يشمل الملفات الجزئية أو التنزيلات غير المكتملة.
 
 Exports made by 0.2 require 0.2 or newer, preserving trash and follow state. Old 0.1 archives still import. Import merges and keeps existing local follow/trash decisions. Safety backups stay on the original device and are not part of a portable export.
 
-Limits retained from the existing library: 200 channels for normal additions/imports, 100 groups and 100 playlists. Local archives allow up to 10,000 historical channel rows so migrated old content can be transferred intact. CSV files: 5 MB / 10,000 rows. JSON files: 100 MB. Portable archives: 100 GB. A refresh checks the latest 20 uploads per channel (videos and Shorts combined), classifying Shorts from YouTube’s Shorts tab. Previously collected videos remain saved. The content-type filter separates Videos, Shorts and Unclassified legacy/standalone items; refresh a channel to classify its recent saved items. Dates outside the RSS feed may be approximate and are labelled as such. Internet playback selects a combined browser-compatible stream; available resolutions vary by video. Downloads may merge separate audio/video at up to the chosen maximum resolution. Captions are not yet imported into the independent player.
+Limits retained from the existing library: 200 channels for normal additions/imports, 100 groups and 100 playlists. Local archives allow up to 10,000 historical channel rows so migrated old content can be transferred intact. CSV files: 5 MB / 10,000 rows. JSON files: 100 MB. Portable archives: 100 GB. Channel refresh reads up to 20 entries from YouTube’s Videos tab and ignores any entries explicitly marked as Shorts. Previously collected items remain saved. Existing older library records can still contain Shorts and remain available in the type filter. Dates outside the RSS feed may be approximate and are labelled as such. Internet playback selects a combined browser-compatible stream; available resolutions vary by video. Downloads may merge separate audio/video at up to the chosen maximum resolution. Captions are not yet imported into the independent player.
 
 The bundled extractor may need updates when YouTube changes. Restricted or unavailable videos can fail; failures preserve the library. Closing the application interrupts active downloads; reopen and retry interrupted items. Cancelled partial files are retained for retry until removed.
 
 ## Verification and source
 
 ```sh
-./Qanaaty-0.2.5-x86_64.AppImage --appimage-extract-and-run --self-test
+./Qanaaty-0.2.6-x86_64.AppImage --appimage-extract-and-run --self-test
 npm run desktop:prepare
 npm run desktop:check
 npm run desktop:test
