@@ -7,14 +7,14 @@ An independent local video library with Arabic and English interfaces, channel g
 Target: Linux Mint 22 / Ubuntu 24.04, x86_64. The desktop environment, glibc 2.39+, graphics/audio drivers and CA certificates come from the host. Electron 45.5.0, SQLite, yt-dlp, Deno, FFmpeg and Readex Pro are bundled.
 
 ```sh
-chmod +x Qanaaty-0.2.4-x86_64.AppImage
-./Qanaaty-0.2.4-x86_64.AppImage
+chmod +x Qanaaty-0.2.5-x86_64.AppImage
+./Qanaaty-0.2.5-x86_64.AppImage
 ```
 
 If FUSE is unavailable:
 
 ```sh
-./Qanaaty-0.2.4-x86_64.AppImage --appimage-extract-and-run
+./Qanaaty-0.2.5-x86_64.AppImage --appimage-extract-and-run
 ```
 
 Use the Language selector to switch between العربية and English. Data is normally under Electron's userData directory (`~/.config/Qanaaty/library` on this Linux target), separate from the application file. Keep that directory backed up. Removing or replacing the AppImage does not erase the library.
@@ -35,6 +35,8 @@ On the first upgrade from 0.1.x, the application creates `backups/library-before
 
 In Settings, export a `.qanaaty` file with either library metadata only or completed downloaded media included. On the other device, run Qanaaty and import that file. Import merges with current data and verifies all included file checksums before changing the library. Existing download jobs are kept, including failed/cancelled jobs and their partial files; remove a stopped job explicitly in Downloads or Storage before importing its completed replacement. Keep the original until you have checked the restored library. Video archives can be large and need temporary free disk space during import. Exports from the prior web version (`qanaaty` JSON v1/v2) and extracted YouTube Takeout subscriptions CSV are supported. NewPipe's original database archive is not supported.
 
+Settings include accessibility controls for interface size (100–200%), high contrast, reduced motion and a stronger keyboard focus outline. Video cards identify regular videos and Shorts with distinct icons, show watch state and progress, and display duration when it is known. The **Recently added** view sorts by when an item entered the local library.
+
 من الإعدادات صدّر المكتبة وحدها أو مع الفيديوهات المنزّلة. انقل ملف `.qanaaty` الناتج للجهاز الآخر ثم استورده. الاستيراد يدمج البيانات ويحافظ على العناصر الحالية. التصدير لا يشمل الملفات الجزئية أو التنزيلات غير المكتملة.
 
 Exports made by 0.2 require 0.2 or newer, preserving trash and follow state. Old 0.1 archives still import. Import merges and keeps existing local follow/trash decisions. Safety backups stay on the original device and are not part of a portable export.
@@ -46,7 +48,7 @@ The bundled extractor may need updates when YouTube changes. Restricted or unava
 ## Verification and source
 
 ```sh
-./Qanaaty-0.2.4-x86_64.AppImage --appimage-extract-and-run --self-test
+./Qanaaty-0.2.5-x86_64.AppImage --appimage-extract-and-run --self-test
 npm run desktop:prepare
 npm run desktop:check
 npm run desktop:test

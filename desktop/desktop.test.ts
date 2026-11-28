@@ -290,7 +290,10 @@ test("portable archives transfer metadata and media, reject corruption, and merg
   const a = openStore(join(root, "a"), schema),
     b = openStore(join(root, "b"), schema);
   try {
-    await saveChannel(a.db, "local", channel);
+    await saveChannel(a.db, "local", {
+      ...channel,
+      videos: channel.videos.map((video) => ({ ...video, duration: 103 })),
+    });
     await mutateLibrary(a.db, "local", {
       type: "video.flags",
       id: "M7lc1UVf-VE",
@@ -313,6 +316,7 @@ test("portable archives transfer metadata and media, reject corruption, and merg
     await importPortable(b, path);
     await importPortable(b, path);
     assert.equal((await loadLibrary(b.db, "local")).videos[0].watched, true);
+    assert.equal((await loadLibrary(b.db, "local")).videos[0].duration, 103);
     assert.equal(b.downloads().length, 1);
     assert.equal(
       (await readFile(join(b.mediaDir, b.downloads()[0].filename!))).toString(),
@@ -428,6 +432,31 @@ test("local service rejects unauthenticated/foreign-origin access and serves sav
     assert.equal(qualityData.playbackMode, "compatible");
     assert.equal(qualityData.language, "en");
     assert.equal(qualityData.playerBackend, "custom");
+    const accessibilityPreference = await fetch(base + "/api/preferences", {
+      method: "POST",
+      headers: { cookie, origin: base, "content-type": "application/json" },
+      body: JSON.stringify({
+        textScale: "150",
+        highContrast: true,
+        reduceMotion: true,
+        strongFocus: true,
+      }),
+    });
+    assert.equal(accessibilityPreference.status, 200);
+    const accessibilityData = await accessibilityPreference.json();
+    assert.equal(accessibilityData.textScale, "150");
+    assert.equal(accessibilityData.highContrast, true);
+    assert.equal(accessibilityData.reduceMotion, true);
+    assert.equal(accessibilityData.strongFocus, true);
+    const invalidAccessibilityPreference = await fetch(
+      base + "/api/preferences",
+      {
+        method: "POST",
+        headers: { cookie, origin: base, "content-type": "application/json" },
+        body: JSON.stringify({ textScale: "300" }),
+      },
+    );
+    assert.equal(invalidAccessibilityPreference.status, 400);
     const invalidQuality = await fetch(base + "/api/resolve", {
       method: "POST",
       headers: { cookie, origin: base, "content-type": "application/json" },
@@ -489,6 +518,16 @@ test("local service rejects unauthenticated/foreign-origin access and serves sav
         headers: { cookie, origin: base, "content-type": "application/json" },
         body: JSON.stringify(data),
       });
+    const durationUpdate = await post("/api/playback-progress", {
+      id: "M7lc1UVf-VE",
+      position: 0,
+      duration: 125,
+    });
+    assert.equal(durationUpdate.status, 200);
+    assert.equal(
+      (await loadLibrary(server.store.db, "local")).videos[0].duration,
+      125,
+    );
     assert.equal(
       (
         await post("/api/library", {

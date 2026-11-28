@@ -94,6 +94,7 @@ export const en = {
   brand: "Qanaaty",
   tagline: "Your library, on your device",
   all: "All videos",
+  newVideos: "Recently added",
   channels: "Channels",
   later: "Watch later",
   continueWatching: "Continue watching",
@@ -101,6 +102,8 @@ export const en = {
   noContinueWatchingText:
     "Started videos appear here with their saved position.",
   watched: "Watched",
+  inProgress: "In progress",
+  notStarted: "Not started",
   downloads: "Downloads",
   settings: "Settings & transfer",
   groups: "Channel groups",
@@ -133,6 +136,8 @@ export const en = {
     "Add a channel, paste a video link, or import your YouTube subscriptions in Settings.",
   noResults: "No matching items",
   noResultsText: "Try a different search or filter.",
+  noNewVideos: "No recently added videos",
+  noNewVideosText: "Refresh your channels to collect new videos.",
   loading: "Loading…",
   working: "Working…",
   error:
@@ -140,6 +145,7 @@ export const en = {
   saved: "Saved on this device.",
   retry: "Retry",
   play: "Play",
+  duration: "Duration",
   player: "Video player",
   minimizePlayer: "Minimize player",
   expandPlayer: "Expand player",
@@ -179,6 +185,25 @@ export const en = {
   themeLight: "Light",
   themeSystem: "System",
   themeHelp: "Dark is the default. System follows your device's appearance.",
+  accessibilitySettings: "Accessibility",
+  accessibilityIntro:
+    "Adjust reading size, contrast, motion and keyboard focus to suit you.",
+  textScale: "Text and interface size",
+  textScale100: "Standard · 100%",
+  textScale125: "Large · 125%",
+  textScale150: "Larger · 150%",
+  textScale200: "Largest · 200%",
+  textScaleHelp:
+    "Enlarges the interface while keeping content available through reflow.",
+  highContrast: "High contrast",
+  highContrastHelp:
+    "Strengthens text and control boundaries in both dark and light themes.",
+  reduceMotion: "Reduce motion",
+  reduceMotionHelp:
+    "Limits decorative transitions and animations across the app.",
+  strongFocus: "Extra keyboard focus highlight",
+  strongFocusHelp:
+    "Adds a bold double outline to the control selected with the keyboard.",
   storage: "Local storage",
   localNote:
     "No account is required. The library stays on this computer. Use an export to transfer it to another device.",
@@ -331,6 +356,7 @@ export const ar: Record<Key, string> = {
   brand: "قنواتي",
   tagline: "مكتبتك على جهازك",
   all: "كل الفيديوهات",
+  newVideos: "المضافة حديثًا",
   channels: "القنوات",
   later: "المشاهدة لاحقًا",
   continueWatching: "كمل المشاهدة",
@@ -338,6 +364,8 @@ export const ar: Record<Key, string> = {
   noContinueWatchingText:
     "الفيديوهات التي بدأت مشاهدتها هتظهر هنا مع حفظ موضعها.",
   watched: "تمّت مشاهدتها",
+  inProgress: "قيد المشاهدة",
+  notStarted: "لم تبدأ",
   downloads: "التنزيلات",
   settings: "الإعدادات ونقل المكتبة",
   groups: "مجموعات القنوات",
@@ -369,6 +397,8 @@ export const ar: Record<Key, string> = {
   emptyText: "أضف قناة أو رابط فيديو، أو استورد اشتراكات YouTube من الإعدادات.",
   noResults: "لا توجد نتائج مطابقة",
   noResultsText: "جرّب تغيير البحث أو التصفية.",
+  noNewVideos: "لا توجد فيديوهات مضافة حديثًا",
+  noNewVideosText: "حدّث القنوات لجلب الفيديوهات الجديدة إلى مكتبتك.",
   loading: "تحميل…",
   working: "جاري التنفيذ…",
   error:
@@ -376,6 +406,7 @@ export const ar: Record<Key, string> = {
   saved: "محفوظة على جهازك.",
   retry: "إعادة المحاولة",
   play: "تشغيل",
+  duration: "المدة",
   player: "مشغل الفيديو",
   minimizePlayer: "تصغير المشغل",
   expandPlayer: "تكبير المشغل",
@@ -414,6 +445,24 @@ export const ar: Record<Key, string> = {
   themeLight: "فاتح",
   themeSystem: "حسب النظام",
   themeHelp: "يبدأ التطبيق بالوضع الداكن. خيار النظام يتبع مظهر جهازك.",
+  accessibilitySettings: "إمكانية الوصول",
+  accessibilityIntro:
+    "اضبط حجم القراءة والتباين والحركة وإبراز التركيز بلوحة المفاتيح بما يناسبك.",
+  textScale: "حجم النص والواجهة",
+  textScale100: "عادي · ١٠٠٪",
+  textScale125: "كبير · ١٢٥٪",
+  textScale150: "أكبر · ١٥٠٪",
+  textScale200: "الأكبر · ٢٠٠٪",
+  textScaleHelp:
+    "يكبّر الواجهة مع إعادة ترتيب المحتوى ليلائم المساحة المتاحة.",
+  highContrast: "تباين مرتفع",
+  highContrastHelp:
+    "يقوّي وضوح النص وحدود عناصر التحكم في المظهرين الداكن والفاتح.",
+  reduceMotion: "تقليل الحركة",
+  reduceMotionHelp: "يحد من الانتقالات والحركات الزخرفية في التطبيق.",
+  strongFocus: "إبراز أوضح لتركيز لوحة المفاتيح",
+  strongFocusHelp:
+    "يضيف إطارًا مزدوجًا بارزًا حول العنصر المحدد بلوحة المفاتيح.",
   storage: "الحفظ المحلي",
   localNote:
     "لا تحتاج إلى حساب. تُحفظ المكتبة على هذا الكمبيوتر. استخدم التصدير لنقلها إلى جهاز آخر.",

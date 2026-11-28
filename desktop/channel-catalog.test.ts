@@ -43,6 +43,8 @@ test("gets the latest twenty combined uploads and uses Shorts membership, never 
   assert.equal(result.videos[0].kind, "video");
   assert.equal(result.videos[1].kind, "short");
   assert.equal(result.videos[0].publishedAt, feed.videos[0].publishedAt);
+  assert.equal(result.videos[0].duration, 40);
+  assert.equal(result.videos[1].duration, 126);
   assert.equal(result.videos[0].datePrecision, undefined);
   assert.equal(result.videos[1].datePrecision, "approximate");
 });

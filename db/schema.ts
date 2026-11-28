@@ -29,6 +29,7 @@ export const videos = sqliteTable(
     channelTitle: text("channel_title").notNull(),
     publishedAt: text("published_at").notNull(),
     addedAt: text("added_at").notNull(),
+    duration: integer("duration_seconds"),
     watched: integer("watched").notNull().default(0),
     watchLater: integer("watch_later").notNull().default(0),
   },

@@ -42,6 +42,12 @@ import {
 import { rawVideo, videoForDownload } from "./download-video.ts";
 import { readStorage } from "./storage.ts";
 import {
+  injectAccessibilityPreferences,
+  isAccessibilityPreference,
+  readAccessibilityPreferences,
+  saveAccessibilityPreferences,
+} from "./accessibility.ts";
+import {
   injectThemePreference,
   isThemePreference,
   readThemePreference,
@@ -196,6 +202,10 @@ export async function createDesktopServer(options: ServerOptions) {
             playbackQuality: quality,
             playerBackend,
             theme,
+            textScale,
+            highContrast,
+            reduceMotion,
+            strongFocus,
           } = JSON.parse(body.toString());
           if (language !== undefined && !["ar", "en"].includes(language))
             throw new Error("Invalid language");
@@ -210,12 +220,24 @@ export async function createDesktopServer(options: ServerOptions) {
             throw new Error("Invalid player");
           if (theme !== undefined && !isThemePreference(theme))
             throw new Error("Invalid theme");
+          for (const [key, value] of [
+            ["textScale", textScale],
+            ["highContrast", highContrast],
+            ["reduceMotion", reduceMotion],
+            ["strongFocus", strongFocus],
+          ] as const)
+            if (value !== undefined && !isAccessibilityPreference(key, value))
+              throw new Error("Invalid accessibility preference");
           if (
             language === undefined &&
             mode === undefined &&
             quality === undefined &&
             playerBackend === undefined &&
-            theme === undefined
+            theme === undefined &&
+            textScale === undefined &&
+            highContrast === undefined &&
+            reduceMotion === undefined &&
+            strongFocus === undefined
           )
             throw new Error("No preference supplied");
           for (const [key, value] of [
@@ -234,6 +256,18 @@ export async function createDesktopServer(options: ServerOptions) {
                 )
                 .run(key, value);
           if (theme !== undefined) saveThemePreference(store.sql, theme);
+          if (
+            textScale !== undefined ||
+            highContrast !== undefined ||
+            reduceMotion !== undefined ||
+            strongFocus !== undefined
+          )
+            saveAccessibilityPreferences(store.sql, {
+              ...(textScale !== undefined ? { textScale } : {}),
+              ...(highContrast !== undefined ? { highContrast } : {}),
+              ...(reduceMotion !== undefined ? { reduceMotion } : {}),
+              ...(strongFocus !== undefined ? { strongFocus } : {}),
+            });
         }
         const pref = (key: string) =>
           (
@@ -249,6 +283,7 @@ export async function createDesktopServer(options: ServerOptions) {
           playerBackend:
             pref("playerBackend") === "custom" ? "custom" : "youtube",
           theme: readThemePreference(store.sql),
+          ...readAccessibilityPreferences(store.sql),
         });
         return;
       }
@@ -286,6 +321,11 @@ export async function createDesktopServer(options: ServerOptions) {
               .get(id)
           )
             throw new Error("Video not in library");
+          store.sql
+            .prepare(
+              "UPDATE videos SET duration_seconds=COALESCE(duration_seconds,?) WHERE owner_id='local' AND id=?",
+            )
+            .run(Math.floor(duration), id);
           if (
             (position >= duration * 0.95 && duration - position <= 30) ||
             position < 1
@@ -658,9 +698,9 @@ export async function createDesktopServer(options: ServerOptions) {
       const data = await readFile(path);
       const responseData = extname(path) === ".html"
         ? Buffer.from(
-            injectThemePreference(
-              data.toString("utf8"),
-              readThemePreference(store.sql),
+            injectAccessibilityPreferences(
+              injectThemePreference(data.toString("utf8"), readThemePreference(store.sql)),
+              readAccessibilityPreferences(store.sql),
             ),
           )
         : data;

@@ -19,6 +19,13 @@ import {
   Pencil,
   Trash2,
   ListVideo,
+  Sparkles,
+  CircleCheck,
+  CirclePlay,
+  Circle,
+  Film,
+  Smartphone,
+  CircleHelp,
 } from "lucide-react";
 import { dictionary } from "./i18n";
 import type { Language, Key } from "./i18n";
@@ -26,6 +33,7 @@ import type { LibraryState, Video, Channel } from "../lib/types";
 import type { Download as DownloadJob } from "./store";
 import type { PlaybackMode } from "./playback";
 import type { ThemePreference } from "./theme";
+import type { AccessibilityPreferences, TextScale } from "./accessibility";
 import {
   applyResolvedTheme,
   applyThemePreference,
@@ -48,6 +56,11 @@ import {
   ManagementDetails,
 } from "./management-ui";
 import type { ManagementAction } from "./management-ui";
+import {
+  formatDuration,
+  newlyAddedFirst,
+  watchState,
+} from "./video-presentation";
 const EMPTY: LibraryState = {
   channels: [],
   videos: [],
@@ -59,6 +72,7 @@ const EMPTY: LibraryState = {
 type View = {
   kind:
     | "all"
+    | "new"
     | "channels"
     | "later"
     | "continue"
@@ -125,7 +139,7 @@ function App() {
     playbackQuality: number;
     playerBackend: "youtube" | "custom";
     theme: ThemePreference;
-  } | null>(null);
+  } & AccessibilityPreferences | null>(null);
   const [quality, setQuality] = useState(720),
     [network, setNetwork] = useState(navigator.onLine),
     dialog = useRef<HTMLDialogElement>(null),
@@ -158,6 +172,14 @@ function App() {
         applyResolvedTheme(theme, root),
       );
   }, [playbackPreferences?.theme]);
+  useEffect(() => {
+    if (!playbackPreferences) return;
+    const root = document.documentElement;
+    root.dataset.textScale = playbackPreferences.textScale;
+    root.dataset.contrast = playbackPreferences.highContrast ? "high" : "standard";
+    root.dataset.reducedMotion = String(playbackPreferences.reduceMotion);
+    root.dataset.strongFocus = String(playbackPreferences.strongFocus);
+  }, [playbackPreferences]);
   async function api(path: string, body?: unknown): Promise<any> {
     const r = await fetch(path, {
       ...(body !== undefined
@@ -172,6 +194,11 @@ function App() {
     if (!r.ok) throw new Error(data.error ?? t.error);
     return data;
   }
+  function updateAccessibility(input: Partial<AccessibilityPreferences>) {
+    void run(async () =>
+      setPlaybackPreferences(await api("/api/preferences", input)),
+    );
+  }
   async function savePlaybackProgress(
     id: string,
     position: number,
@@ -184,6 +211,27 @@ function App() {
       duration <= 0
     )
       return;
+    const durationSeconds = Math.floor(duration);
+    if (durationSeconds > 0)
+      setState((current) => {
+        if (
+          !current.videos.some(
+            (video) =>
+              video.id === id &&
+              (video.duration === undefined || video.duration === null),
+          )
+        )
+          return current;
+        return {
+          ...current,
+          videos: current.videos.map((video) =>
+            video.id === id &&
+            (video.duration === undefined || video.duration === null)
+              ? { ...video, duration: durationSeconds }
+              : video,
+          ),
+        };
+      });
     const now = Date.now(),
       complete =
         position >= duration * 0.95 && duration - position <= 30,
@@ -476,7 +524,9 @@ function App() {
         ? state.playlists.find((p) => p.id === view.id)?.name
         : view.kind === "continue"
           ? t.continueWatching
-          : t[view.kind];
+          : view.kind === "new"
+            ? t.newVideos
+            : t[view.kind];
   const videos = useMemo(() => {
     let items = state.videos.filter(
       (v) =>
@@ -507,6 +557,7 @@ function App() {
         .toLocaleLowerCase()
         .includes(query.toLocaleLowerCase()),
     );
+    if (view.kind === "new") return newlyAddedFirst(items);
     return items.sort((a, b) =>
       view.kind === "continue"
         ? (progress[b.id]?.updatedAt ?? 0) -
@@ -569,6 +620,7 @@ function App() {
   }
   const navItems: [View["kind"], ReactNode, Key][] = [
     ["all", <VideoIcon />, "all"],
+    ["new", <Sparkles />, "newVideos"],
     ["channels", <Folder />, "channels"],
     ["later", <Clock />, "later"],
     ["continue", <History />, "continueWatching"],
@@ -782,6 +834,87 @@ function App() {
                       <option value="system">{t.themeSystem}</option>
                     </select>
                     <p>{t.themeHelp}</p>
+                  </>
+                )}
+              </section>
+              <section>
+                <h2>{t.accessibilitySettings}</h2>
+                <p>{t.accessibilityIntro}</p>
+                {playbackPreferences && (
+                  <>
+                    <label htmlFor="accessibility-text-scale">
+                      {t.textScale}
+                    </label>
+                    <select
+                      id="accessibility-text-scale"
+                      value={playbackPreferences.textScale}
+                      disabled={busy}
+                      onChange={(e) =>
+                        updateAccessibility({
+                          textScale: e.target.value as TextScale,
+                        })
+                      }
+                    >
+                      <option value="100">{t.textScale100}</option>
+                      <option value="125">{t.textScale125}</option>
+                      <option value="150">{t.textScale150}</option>
+                      <option value="200">{t.textScale200}</option>
+                    </select>
+                    <p>{t.textScaleHelp}</p>
+                    <label
+                      className="setting-toggle"
+                      htmlFor="accessibility-high-contrast"
+                    >
+                      <input
+                        id="accessibility-high-contrast"
+                        type="checkbox"
+                        checked={playbackPreferences.highContrast}
+                        disabled={busy}
+                        onChange={(e) =>
+                          updateAccessibility({
+                            highContrast: e.target.checked,
+                          })
+                        }
+                      />
+                      <span>{t.highContrast}</span>
+                    </label>
+                    <p>{t.highContrastHelp}</p>
+                    <label
+                      className="setting-toggle"
+                      htmlFor="accessibility-reduce-motion"
+                    >
+                      <input
+                        id="accessibility-reduce-motion"
+                        type="checkbox"
+                        checked={playbackPreferences.reduceMotion}
+                        disabled={busy}
+                        onChange={(e) =>
+                          updateAccessibility({
+                            reduceMotion: e.target.checked,
+                          })
+                        }
+                      />
+                      <span>{t.reduceMotion}</span>
+                    </label>
+                    <p>{t.reduceMotionHelp}</p>
+                    <label
+                      className="setting-toggle"
+                      htmlFor="accessibility-strong-focus"
+                    >
+                      <input
+                        id="accessibility-strong-focus"
+                        type="checkbox"
+                        checked={playbackPreferences.strongFocus}
+                        disabled={busy}
+                        onChange={(e) =>
+                          updateAccessibility({
+                            strongFocus: e.target.checked,
+                          })
+                        }
+                      />
+                      <span>{t.strongFocus}</span>
+                    </label>
+                    <p>{t.strongFocusHelp}</p>
                   </>
                 )}
               </section>
@@ -1131,17 +1264,19 @@ function App() {
                         <option value="unknown">{t.unknownType}</option>
                       </select>
                     </label>
-                    <label>
-                      <span>{t.byTitle}</span>
-                      <select
-                        value={order}
-                        onChange={(e) => setOrder(e.target.value)}
-                      >
-                        <option value="newest">{t.newest}</option>
-                        <option value="oldest">{t.oldest}</option>
-                        <option value="title">{t.byTitle}</option>
-                      </select>
-                    </label>
+                    {view.kind !== "new" && (
+                      <label>
+                        <span>{t.byTitle}</span>
+                        <select
+                          value={order}
+                          onChange={(e) => setOrder(e.target.value)}
+                        >
+                          <option value="newest">{t.newest}</option>
+                          <option value="oldest">{t.oldest}</option>
+                          <option value="title">{t.byTitle}</option>
+                        </select>
+                      </label>
+                    )}
                   </>
                 )}
                 <button
@@ -1312,6 +1447,8 @@ function App() {
                       title={
                         view.kind === "continue"
                           ? t.noContinueWatching
+                          : view.kind === "new"
+                            ? t.noNewVideos
                           : state.videos.length
                             ? t.noResults
                             : t.empty
@@ -1319,6 +1456,8 @@ function App() {
                       text={
                         view.kind === "continue"
                           ? t.noContinueWatchingText
+                          : view.kind === "new"
+                            ? t.noNewVideosText
                           : state.videos.length
                             ? t.noResultsText
                             : t.emptyText
@@ -1326,97 +1465,147 @@ function App() {
                     />
                   ) : (
                     <ul className={list ? "video-grid list" : "video-grid"}>
-                      {videos.map((video) => (
-                        <li key={video.id} className="video-card">
-                          <button
-                            className="thumbnail"
-                            aria-label={`${t.play}: ${video.title}`}
-                            onClick={() => open({ kind: "play", video })}
-                          >
-                            <img
-                              src={`https://i.ytimg.com/vi/${video.id}/hqdefault.jpg`}
-                              alt=""
-                              loading="lazy"
-                              width={480}
-                              height={270}
-                            />
-                            <span>
-                              <Play fill="currentColor" />
-                            </span>
-                            {progress[video.id] && (
-                              <progress
-                                className="continue-progress"
-                                max={progress[video.id].duration}
-                                value={progress[video.id].position}
-                                aria-label={`${t.continueWatching}: ${video.title}`}
-                              />
-                            )}
-                            {jobs.some(
-                              (j) =>
-                                j.id === video.id && j.status === "complete",
-                            ) && <small>{t.offline}</small>}
-                          </button>
-                          <div className="video-content">
-                            <label
-                              className="video-select"
-                              htmlFor={`select-${video.id}`}
-                            >
-                              <input
-                                id={`select-${video.id}`}
-                                type="checkbox"
-                                checked={selection.includes(video.id)}
-                                disabled={busy}
-                                onChange={(e) =>
-                                  setSelection(
-                                    e.target.checked
-                                      ? [...selection, video.id]
-                                      : selection.filter(
-                                          (id) => id !== video.id,
-                                        ),
-                                  )
-                                }
-                              />
-                              <span>
-                                {t.selectVideo}
-                                <span className="sr-only">: {video.title}</span>
-                              </span>
-                            </label>
-                            <span className="content-type">
-                              {video.kind === "short"
-                                ? t.shortVideo
-                                : video.kind === "video"
-                                  ? t.regularVideo
-                                  : t.unknownType}
-                            </span>
-                            <h2>
+                      {videos.map((video) => {
+                        const status = watchState(
+                          video.watched,
+                          progress[video.id],
+                        ),
+                          StatusIcon =
+                            status === "watched"
+                              ? CircleCheck
+                              : status === "in-progress"
+                                ? CirclePlay
+                                : Circle,
+                          watchLabel =
+                            status === "watched"
+                              ? t.watched
+                              : status === "in-progress"
+                                ? t.inProgress
+                                : t.notStarted,
+                          kind = video.kind ?? "unknown",
+                          kindLabel =
+                            kind === "short"
+                              ? t.shortVideo
+                              : kind === "video"
+                                ? t.regularVideo
+                                : t.unknownType,
+                          duration = formatDuration(video.duration);
+                        return (
+                          <li key={video.id} className="video-card">
+                            <div className="thumbnail-frame">
                               <button
-                                dir="auto"
+                                className="thumbnail"
+                                aria-label={`${t.play}: ${video.title}${duration ? ` · ${t.duration}: ${duration}` : ""}`}
                                 onClick={() => open({ kind: "play", video })}
                               >
-                                {video.title}
+                                <img
+                                  src={`https://i.ytimg.com/vi/${video.id}/hqdefault.jpg`}
+                                  alt=""
+                                  loading="lazy"
+                                  width={480}
+                                  height={270}
+                                />
+                                <span>
+                                  <Play fill="currentColor" />
+                                </span>
+                                {progress[video.id] && (
+                                  <progress
+                                    className="continue-progress"
+                                    max={progress[video.id].duration}
+                                    value={progress[video.id].position}
+                                    aria-label={`${t.continueWatching}: ${video.title}`}
+                                  />
+                                )}
+                                {duration && (
+                                  <small className="video-duration">{duration}</small>
+                                )}
+                                {jobs.some(
+                                  (j) =>
+                                    j.id === video.id &&
+                                    j.status === "complete",
+                                ) && (
+                                  <small className="offline-badge">
+                                    {t.offline}
+                                  </small>
+                                )}
                               </button>
-                            </h2>
-                            <p dir="auto">{video.channelTitle}</p>
-                            <time
-                              dateTime={
-                                video.datePrecision === "unknown"
-                                  ? undefined
-                                  : video.publishedAt
-                              }
-                            >
-                              {video.datePrecision === "approximate" &&
-                                `${t.approximateDate} `}
-                              {video.datePrecision === "unknown"
-                                ? t.unknownDate
-                                : new Date(
-                                    video.publishedAt,
-                                  ).toLocaleDateString(lang, {
-                                    year: "numeric",
-                                    month: "short",
-                                    day: "numeric",
-                                  })}
-                            </time>
-                            <div className="video-actions">
+                              <label
+                                className="thumbnail-select"
+                                title={`${t.selectVideo}: ${video.title}`}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={selection.includes(video.id)}
+                                  disabled={busy}
+                                  onChange={(e) =>
+                                    setSelection(
+                                      e.target.checked
+                                        ? [...selection, video.id]
+                                        : selection.filter(
+                                            (id) => id !== video.id,
+                                          ),
+                                    )
+                                  }
+                                />
+                                <span className="sr-only">
+                                  {t.selectVideo}: {video.title}
+                                </span>
+                              </label>
+                            </div>
+                            <div className="video-content">
+                              <div className="video-badges">
+                                <span
+                                  className={`video-badge video-type-icon content-type-${kind}`}
+                                  role="img"
+                                  aria-label={kindLabel}
+                                  title={kindLabel}
+                                >
+                                  {kind === "short" ? (
+                                    <Smartphone aria-hidden="true" />
+                                  ) : kind === "video" ? (
+                                    <Film aria-hidden="true" />
+                                  ) : (
+                                    <CircleHelp aria-hidden="true" />
+                                  )}
+                                </span>
+                                <span
+                                  className={`video-badge watch-status watch-status-${status}`}
+                                >
+                                  <StatusIcon aria-hidden="true" />
+                                  {watchLabel}
+                                </span>
+                              </div>
+                              <h2>
+                                <button
+                                  dir="auto"
+                                  onClick={() => open({ kind: "play", video })}
+                                >
+                                  {video.title}
+                                </button>
+                              </h2>
+                              <div className="video-meta">
+                                <p dir="auto">{video.channelTitle}</p>
+                                <time
+                                  dateTime={
+                                    video.datePrecision === "unknown"
+                                      ? undefined
+                                      : video.publishedAt
+                                  }
+                                >
+                                  {video.datePrecision === "approximate" &&
+                                    `${t.approximateDate} `}
+                                  {video.datePrecision === "unknown"
+                                    ? t.unknownDate
+                                    : new Date(
+                                        video.publishedAt,
+                                      ).toLocaleDateString(lang, {
+                                        year: "numeric",
+                                        month: "short",
+                                        day: "numeric",
+                                      })}
+                                </time>
+                              </div>
+                              <div className="video-actions">
                               <button
                                 disabled={busy}
                                 aria-label={`${t.trashAction}: ${video.title}`}
@@ -1517,10 +1706,11 @@ function App() {
                                   </button>
                                 </>
                               )}
-                            </div>
+                              </div>
                           </div>
-                        </li>
-                      ))}
+                          </li>
+                        );
+                      })}
                     </ul>
                   )}
                 </>
@@ -1996,6 +2186,7 @@ function YouTubePlayer({
             onReady(event) {
               ready = true;
               event.target.getIframe().title = `${dictionary(lang).youtubePlayer}: ${video.title}`;
+              save(true);
               interval = window.setInterval(() => {
                 if (event.target.getPlayerState() === api.PlayerState.PLAYING)
                   save();
@@ -2121,6 +2312,13 @@ function Player({
                 element.currentTime = Number.isFinite(element.duration)
                   ? Math.min(startAt, Math.max(0, element.duration - 0.1))
                   : startAt;
+              if (Number.isFinite(element.duration) && element.duration > 0)
+                void onProgress(
+                  video.id,
+                  element.currentTime,
+                  element.duration,
+                  true,
+                );
             }}
             onTimeUpdate={() => {
               const element = ref.current;

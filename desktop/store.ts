@@ -102,6 +102,25 @@ export function openStore(dataDir: string, schema: string) {
       throw e;
     }
   }
+  if (!columns.some((c) => c.name === "duration_seconds")) {
+    if (existing && !backedUp) {
+      const backupDir = join(dataDir, "backups");
+      mkdirSync(backupDir, { recursive: true, mode: 0o700 });
+      sql
+        .prepare("VACUUM INTO ?")
+        .run(join(backupDir, `library-before-video-duration-${Date.now()}.sqlite`));
+    }
+    sql.exec("BEGIN IMMEDIATE");
+    try {
+      sql.exec(
+        "ALTER TABLE videos ADD COLUMN duration_seconds INTEGER CHECK(duration_seconds IS NULL OR duration_seconds > 0); PRAGMA user_version=4; COMMIT",
+      );
+    } catch (e) {
+      sql.exec("ROLLBACK");
+      sql.close();
+      throw e;
+    }
+  }
   sql.exec(
     "CREATE TABLE IF NOT EXISTS playback_progress(owner_id TEXT NOT NULL,video_id TEXT NOT NULL,position REAL NOT NULL,duration REAL NOT NULL,updated_at INTEGER NOT NULL,PRIMARY KEY(owner_id,video_id),FOREIGN KEY(owner_id,video_id) REFERENCES videos(owner_id,id) ON DELETE CASCADE)",
   );

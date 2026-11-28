@@ -5,7 +5,12 @@ import { AppError } from "../lib/types.ts";
 import type { ChannelResult, VideoInput } from "../lib/types.ts";
 import type { Tools } from "./media.ts";
 const exec = promisify(execFile);
-type Entry = { id?: string; title?: string; timestamp?: number };
+type Entry = {
+  id?: string;
+  title?: string;
+  timestamp?: number;
+  duration?: number;
+};
 type Catalog = { channel_id?: string; entries?: Entry[] };
 type Dependencies = {
   fetchFeed?: typeof fetchChannel;
@@ -81,6 +86,13 @@ export async function fetchRecentChannel(
       entry.timestamp < 8_640_000_000_000
         ? entry.timestamp
         : undefined;
+    const duration =
+      typeof entry.duration === "number" &&
+      Number.isFinite(entry.duration) &&
+      entry.duration > 0 &&
+      entry.duration <= 604800
+        ? Math.floor(entry.duration)
+        : undefined;
     videos.push({
       id,
       title:
@@ -90,6 +102,7 @@ export async function fetchRecentChannel(
       publishedAt:
         known?.publishedAt ?? new Date((timestamp ?? 0) * 1000).toISOString(),
       kind: shortIds.has(id) ? "short" : "video",
+      ...(duration ? { duration } : {}),
       ...(!known
         ? {
             datePrecision: timestamp

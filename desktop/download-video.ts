@@ -4,7 +4,7 @@ import type { Download, Store } from "./store.ts";
 export function rawVideo(store: Store, id: string): Video | undefined {
   const row = store.sql
     .prepare(
-      "SELECT id,title,kind,date_precision AS datePrecision,channel_id AS channelId,channel_title AS channelTitle,published_at AS publishedAt,added_at AS addedAt,watched,watch_later AS watchLater FROM videos WHERE owner_id='local' AND id=?",
+      "SELECT id,title,kind,date_precision AS datePrecision,duration_seconds AS duration,channel_id AS channelId,channel_title AS channelTitle,published_at AS publishedAt,added_at AS addedAt,watched,watch_later AS watchLater FROM videos WHERE owner_id='local' AND id=?",
     )
     .get(id) as unknown as Video | undefined;
   return row

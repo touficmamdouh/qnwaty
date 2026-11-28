@@ -15,6 +15,7 @@ export type VideoInput = {
   channelId: string | null;
   channelTitle: string;
   publishedAt: string;
+  duration?: number;
   kind?: VideoKind;
   datePrecision?: "approximate" | "unknown";
 };
