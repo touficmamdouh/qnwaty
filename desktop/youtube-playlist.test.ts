@@ -1,10 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import type { VideoInput } from "../lib/types.ts";
 import type { Tools } from "./media.ts";
+import { fetchYouTubePlaylist, youtubePlaylistArgs } from "./youtube-playlist.ts";
 
 type Catalog = {
   title?: string;
@@ -199,30 +197,22 @@ test("rejects malformed extractor output and source playlists larger than 10,000
 });
 
 test("uses bounded flat yt-dlp extraction and never forwards the raw URL", async () => {
-  const fetchPlaylist = await reader();
-  const directory = await mkdtemp(join(tmpdir(), "qanaaty-playlist-reader-"));
-  const executable = join(directory, "fake-ytdlp.sh");
-  const argsPath = join(directory, "args.json");
-  await writeFile(
-    executable,
-    `#!/bin/sh\nprintf '%s\\n' "$@" > ${JSON.stringify(argsPath)}\nprintf '%s' '{"title":"Fake","entries":[]}'\n`,
-  );
-  await chmod(executable, 0o700);
-  try {
-    const raw = `https://m.youtube.com/watch?v=M7lc1UVf-VE&list=${playlistId}&feature=shared`;
-    await fetchPlaylist(raw, { ...tools, ytDlp: executable });
-    const args = (await readFile(argsPath, "utf8")).trimEnd().split("\n");
-    assert.ok(args.includes("--flat-playlist"));
-    assert.ok(args.includes("--dump-single-json"));
-    assert.ok(args.includes("--skip-download"));
-    assert.equal(args[args.indexOf("--playlist-items") + 1], "1:10001");
-    assert.equal(args.at(-2), "--");
-    assert.equal(
-      args.at(-1),
-      `https://www.youtube.com/playlist?list=${playlistId}`,
-    );
-    assert.equal(args.includes(raw), false);
-  } finally {
-    await rm(directory, { recursive: true, force: true });
-  }
+  const raw = `https://m.youtube.com/watch?v=M7lc1UVf-VE&list=${playlistId}&feature=shared`;
+  const canonical = `https://www.youtube.com/playlist?list=${playlistId}`;
+  let received = "";
+  await fetchYouTubePlaylist(raw, tools, {
+    readCatalog: async (url) => {
+      received = url;
+      return { title: "Fake", entries: [] };
+    },
+  });
+  const args = youtubePlaylistArgs(received);
+  assert.equal(received, canonical);
+  assert.ok(args.includes("--flat-playlist"));
+  assert.ok(args.includes("--dump-single-json"));
+  assert.ok(args.includes("--skip-download"));
+  assert.equal(args[args.indexOf("--playlist-items") + 1], "1:10001");
+  assert.equal(args.at(-2), "--");
+  assert.equal(args.at(-1), canonical);
+  assert.equal(args.includes(raw), false);
 });

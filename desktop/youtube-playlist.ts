@@ -62,25 +62,29 @@ function canonicalPlaylistUrl(input: string): string {
   return canonical.toString();
 }
 
+export function youtubePlaylistArgs(url: string): string[] {
+  return [
+    "--ignore-config",
+    "--no-warnings",
+    "--flat-playlist",
+    "--dump-single-json",
+    "--skip-download",
+    "--playlist-items",
+    "1:10001",
+    "--socket-timeout",
+    "20",
+    "--retries",
+    "1",
+    "--",
+    url,
+  ];
+}
+
 async function readCatalog(url: string, tools: Tools): Promise<Catalog> {
   try {
     const { stdout } = await exec(
       tools.ytDlp,
-      [
-        "--ignore-config",
-        "--no-warnings",
-        "--flat-playlist",
-        "--dump-single-json",
-        "--skip-download",
-        "--playlist-items",
-        "1:10001",
-        "--socket-timeout",
-        "20",
-        "--retries",
-        "1",
-        "--",
-        url,
-      ],
+      youtubePlaylistArgs(url),
       {
         timeout: 90_000,
         maxBuffer: MAX_OUTPUT_BYTES,

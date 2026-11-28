@@ -21,27 +21,30 @@ type Dependencies = {
   fetchFeed?: typeof fetchChannel;
   readCatalog?: (url: string) => Promise<Catalog>;
 };
+export function channelCatalogArgs(url: string): string[] {
+  return [
+    "--ignore-config",
+    "--flat-playlist",
+    "--dump-single-json",
+    "--skip-download",
+    "--playlist-items",
+    `1:${CHANNEL_FETCH_WINDOW}`,
+    "--socket-timeout",
+    "20",
+    "--retries",
+    "1",
+    "--extractor-args",
+    "youtubetab:approximate_date",
+    "--",
+    url,
+  ];
+}
 async function readCatalog(url: string, tools: Tools): Promise<Catalog> {
-  const { stdout } = await exec(
-    tools.ytDlp,
-    [
-      "--ignore-config",
-      "--flat-playlist",
-      "--dump-single-json",
-      "--skip-download",
-      "--playlist-items",
-      `1:${CHANNEL_FETCH_WINDOW}`,
-      "--socket-timeout",
-      "20",
-      "--retries",
-      "1",
-      "--extractor-args",
-      "youtubetab:approximate_date",
-      "--",
-      url,
-    ],
-    { timeout: 90_000, maxBuffer: 8_000_000, windowsHide: true },
-  );
+  const { stdout } = await exec(tools.ytDlp, channelCatalogArgs(url), {
+    timeout: 90_000,
+    maxBuffer: 8_000_000,
+    windowsHide: true,
+  });
   return JSON.parse(stdout);
 }
 function entries(catalog: Catalog, channelId: string): Entry[] {
