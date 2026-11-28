@@ -5,14 +5,14 @@
 [صفحة البرنامج والتحميل / Website and download](https://touficmamdouh.github.io/qnwaty/) · [English](https://touficmamdouh.github.io/qnwaty/en/)
 
 - واجهة عربية وإنجليزية بخط Readex Pro محلي.
-- مجموعات قنوات، قوائم مشاهدة، حالة المشاهدة، واستيراد اشتراكات Google Takeout CSV.
+- مجموعات قنوات، قوائم مشاهدة، استكمال المشاهدة من موضع التوقف، واستيراد اشتراكات Google Takeout CSV.
 - إلغاء متابعة مع الاحتفاظ بالفيديوهات، وحذف فردي وجماعي إلى سلة قابلة للاسترجاع.
 - إدارة التنزيلات والمساحة بصورة منفصلة عن المكتبة.
 - نقل المكتبة، مع ملفات الفيديو اختياريًا، في ملف `.qanaaty` واحد.
 
 التشغيل والاستخدام: [desktop/README.md](desktop/README.md). بناء الإصدار من المصدر: [desktop/BUILD.md](desktop/BUILD.md).
 
-ويندوز 10/11 بمعمارية x64: [المثبّت](https://github.com/touficmamdouh/qnwaty/releases/download/v0.2.1/Qanaaty-0.2.1-windows-x64-setup.exe) · [النسخة المحمولة ZIP](https://github.com/touficmamdouh/qnwaty/releases/download/v0.2.1/Qanaaty-0.2.1-windows-x64-portable.zip) · [التشغيل والبناء والتحقق](desktop/WINDOWS.md). الإصدار غير موقّع رقميًا؛ راجع البصمات وتعليمات التشغيل في [الإصدار 0.2.1](https://github.com/touficmamdouh/qnwaty/releases/tag/v0.2.1).
+ويندوز 10/11 بمعمارية x64: [المثبّت](https://github.com/touficmamdouh/qnwaty/releases/download/v0.2.3/Qanaaty-0.2.3-windows-x64-setup.exe) · [النسخة المحمولة ZIP](https://github.com/touficmamdouh/qnwaty/releases/download/v0.2.3/Qanaaty-0.2.3-windows-x64-portable.zip) · لينكس x86_64: [AppImage](https://github.com/touficmamdouh/qnwaty/releases/download/v0.2.3/Qanaaty-0.2.3-x86_64.AppImage). [تفاصيل الإصدار والبصمات](https://github.com/touficmamdouh/qnwaty/releases/tag/v0.2.3). ملفات ويندوز غير موقعة رقميًا.
 
 ```sh
 npm run install:ci

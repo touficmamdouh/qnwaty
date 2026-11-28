@@ -85,7 +85,7 @@ export async function createDesktopServer(options: ServerOptions) {
     res.setHeader("Referrer-Policy", "no-referrer");
     res.setHeader(
       "Content-Security-Policy",
-      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https://i.ytimg.com data:; media-src 'self' blob:; connect-src 'self'; frame-src https://www.youtube-nocookie.com; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+      "default-src 'self'; script-src 'self' https://www.youtube.com; style-src 'self' 'unsafe-inline'; img-src 'self' https://i.ytimg.com data:; media-src 'self' blob:; connect-src 'self'; frame-src https://www.youtube.com https://www.youtube-nocookie.com; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
     );
     const json = (value: unknown, status = 200) => {
       res.writeHead(status, { "Content-Type": "application/json" });
@@ -239,6 +239,60 @@ export async function createDesktopServer(options: ServerOptions) {
             pref("playerBackend") === "custom" ? "custom" : "youtube",
         });
         return;
+      }
+      if (url.pathname === "/api/playback-progress") {
+        if (req.method === "GET") {
+          const rows = store.sql
+            .prepare(
+              "SELECT video_id AS id,position,duration,updated_at AS updatedAt FROM playback_progress WHERE owner_id='local' ORDER BY updated_at DESC",
+            )
+            .all() as {
+            id: string;
+            position: number;
+            duration: number;
+            updatedAt: number;
+          }[];
+          json({ progress: rows });
+          return;
+        }
+        if (req.method === "POST") {
+          const { id, position, duration } = JSON.parse(body!.toString());
+          if (
+            typeof id !== "string" ||
+            !VIDEO_ID.test(id) ||
+            !Number.isFinite(position) ||
+            !Number.isFinite(duration) ||
+            position < 0 ||
+            duration <= 0 ||
+            duration > 604800 ||
+            position > duration + 2
+          )
+            throw new Error("Invalid playback progress");
+          if (
+            !store.sql
+              .prepare("SELECT id FROM videos WHERE owner_id='local' AND id=?")
+              .get(id)
+          )
+            throw new Error("Video not in library");
+          if (
+            (position >= duration * 0.95 && duration - position <= 30) ||
+            position < 1
+          ) {
+            store.sql
+              .prepare(
+                "DELETE FROM playback_progress WHERE owner_id='local' AND video_id=?",
+              )
+              .run(id);
+          } else {
+            store.sql
+              .prepare(
+                "INSERT INTO playback_progress(owner_id,video_id,position,duration,updated_at) VALUES ('local',?,?,?,?) ON CONFLICT(owner_id,video_id) DO UPDATE SET position=excluded.position,duration=excluded.duration,updated_at=excluded.updated_at",
+              )
+              .run(id, Math.min(position, duration), duration, Date.now());
+          }
+          json({ ok: true });
+          return;
+        }
       }
       if (url.pathname === "/api/library") {
         if (!body) {

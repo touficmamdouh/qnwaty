@@ -11,6 +11,9 @@ import {
   Clock,
   Check,
   RefreshCw,
+  History,
+  Minimize2,
+  Maximize2,
   Menu,
   X,
   Pencil,
@@ -52,6 +55,7 @@ type View = {
     | "all"
     | "channels"
     | "later"
+    | "continue"
     | "watched"
     | "downloads"
     | "settings"
@@ -98,6 +102,11 @@ function App() {
     [channelStatus, setChannelStatus] = useState("all");
   const [jobs, setJobs] = useState<(DownloadJob & { video: Video })[]>([]),
     [modal, setModal] = useState<Modal | null>(null),
+    [activeVideo, setActiveVideo] = useState<Video | null>(null),
+    [playerMinimized, setPlayerMinimized] = useState(false),
+    [progress, setProgress] = useState<
+      Record<string, { position: number; duration: number; updatedAt: number }>
+    >({}),
     [input, setInput] = useState(""),
     [selected, setSelected] = useState<string[]>([]),
     [modalError, setModalError] = useState(""),
@@ -116,7 +125,9 @@ function App() {
     lock = useRef(false),
     retryAction = useRef<(() => Promise<unknown>) | null>(null),
     fileToken = useRef(0),
-    upload = useRef<HTMLInputElement>(null);
+    upload = useRef<HTMLInputElement>(null),
+    progressRef = useRef(progress),
+    progressSaveTimes = useRef<Record<string, number>>({});
   const n = (v: number) => v.toLocaleString(lang === "ar" ? "ar-EG" : "en-US");
   useEffect(() => {
     document.documentElement.lang = lang;
@@ -139,6 +150,42 @@ function App() {
     const data = (await r.json()) as any;
     if (!r.ok) throw new Error(data.error ?? t.error);
     return data;
+  }
+  async function savePlaybackProgress(
+    id: string,
+    position: number,
+    duration: number,
+    force = false,
+  ) {
+    if (
+      !Number.isFinite(position) ||
+      !Number.isFinite(duration) ||
+      duration <= 0
+    )
+      return;
+    const now = Date.now(),
+      complete =
+        position >= duration * 0.95 && duration - position <= 30,
+      previous = progressRef.current[id],
+      next = { ...progressRef.current };
+    if (complete || position < 1) delete next[id];
+    else
+      next[id] = {
+        position: Math.min(position, duration),
+        duration,
+        updatedAt: now,
+      };
+    progressRef.current = next;
+    const progressChanged = complete || position < 1
+      ? Boolean(previous)
+      : !previous || Math.abs(position - previous.position) >= 5;
+    if (progressChanged)
+      setProgress(next);
+    if (!force && now - (progressSaveTimes.current[id] ?? 0) < 5000) return;
+    progressSaveTimes.current[id] = now;
+    try {
+      await api("/api/playback-progress", { id, position, duration });
+    } catch {}
   }
   async function load() {
     const data = await api("/api/library");
@@ -197,6 +244,22 @@ function App() {
           setLang(data.language);
       })
       .catch(() => {});
+    void api("/api/playback-progress")
+      .then((data) => {
+        const next = Object.fromEntries(
+          (data.progress ?? []).map(
+            (item: {
+              id: string;
+              position: number;
+              duration: number;
+              updatedAt: number;
+            }) => [item.id, item],
+          ),
+        );
+        progressRef.current = next;
+        setProgress(next);
+      })
+      .catch(() => {});
     void poll();
     const timer = setInterval(() => void poll(), 2000);
     const online = () => setNetwork(navigator.onLine);
@@ -213,7 +276,22 @@ function App() {
     if (modal && !dialog.current?.open) dialog.current?.showModal();
     else if (!modal && dialog.current?.open) dialog.current.close();
   }, [modal]);
+  function flushPlaybackProgress(id: string) {
+    const last = progressRef.current[id];
+    if (last)
+      void savePlaybackProgress(id, last.position, last.duration, true);
+  }
   function open(next: Modal) {
+    if (next.kind === "play") {
+      if (activeVideo?.id === next.video.id) {
+        setPlayerMinimized(false);
+        return;
+      }
+      if (activeVideo) flushPlaybackProgress(activeVideo.id);
+      setActiveVideo(next.video);
+      setPlayerMinimized(false);
+      return;
+    }
     setInput(next.kind === "rename" ? next.name : "");
     setModalError("");
     setSelected(
@@ -225,6 +303,11 @@ function App() {
     );
     setRemoveFiles(false);
     setModal(next);
+  }
+  function closePlayer() {
+    if (activeVideo) flushPlaybackProgress(activeVideo.id);
+    setActiveVideo(null);
+    setPlayerMinimized(false);
   }
   function navigate(next: View) {
     setView(next);
@@ -370,11 +453,14 @@ function App() {
       ? state.groups.find((g) => g.id === view.id)?.name
       : view.kind === "playlist"
         ? state.playlists.find((p) => p.id === view.id)?.name
-        : t[view.kind];
+        : view.kind === "continue"
+          ? t.continueWatching
+          : t[view.kind];
   const videos = useMemo(() => {
     let items = state.videos.filter(
       (v) =>
         (view.kind !== "later" || v.watchLater) &&
+        (view.kind !== "continue" || Boolean(progress[v.id])) &&
         (view.kind !== "watched" || v.watched) &&
         (!unwatched || !v.watched) &&
         (contentType === "all" || (v.kind ?? "unknown") === contentType) &&
@@ -401,7 +487,10 @@ function App() {
         .includes(query.toLocaleLowerCase()),
     );
     return items.sort((a, b) =>
-      order === "title"
+      view.kind === "continue"
+        ? (progress[b.id]?.updatedAt ?? 0) -
+          (progress[a.id]?.updatedAt ?? 0)
+        : order === "title"
         ? a.title.localeCompare(b.title, lang)
         : view.kind === "playlist"
           ? (state.entries.find(
@@ -423,6 +512,7 @@ function App() {
     lang,
     management,
     contentType,
+    progress,
   ]);
   useEffect(() => {
     setSelection([]);
@@ -460,6 +550,7 @@ function App() {
     ["all", <VideoIcon />, "all"],
     ["channels", <Folder />, "channels"],
     ["later", <Clock />, "later"],
+    ["continue", <History />, "continueWatching"],
     ["watched", <Check />, "watched"],
     ["downloads", <Download />, "downloads"],
     ["trash", <Trash2 />, "trash"],
@@ -490,6 +581,9 @@ function App() {
               {icon}
               <span>{t[key]}</span>
               {kind === "downloads" && <small>{n(jobs.length)}</small>}
+              {kind === "continue" && (
+                <small>{n(Object.keys(progress).length)}</small>
+              )}
             </button>
           ))}
         </nav>
@@ -1168,8 +1262,20 @@ function App() {
                     <Empty title={t.loading} text="" />
                   ) : !videos.length ? (
                     <Empty
-                      title={state.videos.length ? t.noResults : t.empty}
-                      text={state.videos.length ? t.noResultsText : t.emptyText}
+                      title={
+                        view.kind === "continue"
+                          ? t.noContinueWatching
+                          : state.videos.length
+                            ? t.noResults
+                            : t.empty
+                      }
+                      text={
+                        view.kind === "continue"
+                          ? t.noContinueWatchingText
+                          : state.videos.length
+                            ? t.noResultsText
+                            : t.emptyText
+                      }
                     />
                   ) : (
                     <ul className={list ? "video-grid list" : "video-grid"}>
@@ -1190,6 +1296,14 @@ function App() {
                             <span>
                               <Play fill="currentColor" />
                             </span>
+                            {progress[video.id] && (
+                              <progress
+                                className="continue-progress"
+                                max={progress[video.id].duration}
+                                value={progress[video.id].position}
+                                aria-label={`${t.continueWatching}: ${video.title}`}
+                              />
+                            )}
                             {jobs.some(
                               (j) =>
                                 j.id === video.id && j.status === "complete",
@@ -1436,8 +1550,10 @@ function App() {
               <Player
                 video={modal.video}
                 defaultQuality={playbackPreferences?.playbackQuality ?? 360}
+                startAt={progress[modal.video.id]?.position ?? 0}
                 lang={lang}
                 api={api}
+                onProgress={savePlaybackProgress}
                 onCompatibility={() => {
                   setModal(null);
                   navigate({ kind: "settings" });
@@ -1623,6 +1739,116 @@ function App() {
           )
         )}
       </dialog>
+      {activeVideo && (
+        <aside
+          className={`floating-player${playerMinimized ? " is-minimized" : ""}`}
+          aria-label={t.player}
+        >
+          <header className="floating-player-heading">
+            <div>
+              <h2 dir="auto">{activeVideo.title}</h2>
+              <p dir="auto">{activeVideo.channelTitle}</p>
+            </div>
+            <button
+              aria-label={playerMinimized ? t.expandPlayer : t.minimizePlayer}
+              title={playerMinimized ? t.expandPlayer : t.minimizePlayer}
+              onClick={() => setPlayerMinimized((minimized) => !minimized)}
+            >
+              {playerMinimized ? <Maximize2 /> : <Minimize2 />}
+            </button>
+            <button
+              aria-label={t.closePlayer}
+              title={t.closePlayer}
+              onClick={closePlayer}
+            >
+              <X />
+            </button>
+          </header>
+          <div className="floating-player-body">
+            {playbackPreferences?.playerBackend !== "custom" &&
+            !jobs.some(
+              (job) => job.id === activeVideo.id && job.status === "complete",
+            ) ? (
+              <YouTubePlayer
+                video={activeVideo}
+                lang={lang}
+                startAt={progress[activeVideo.id]?.position ?? 0}
+                onProgress={savePlaybackProgress}
+              />
+            ) : (
+              <Player
+                video={activeVideo}
+                defaultQuality={playbackPreferences?.playbackQuality ?? 360}
+                startAt={progress[activeVideo.id]?.position ?? 0}
+                lang={lang}
+                api={api}
+                onProgress={savePlaybackProgress}
+                onCompatibility={() => navigate({ kind: "settings" })}
+              />
+            )}
+            <div className="player-toolbar">
+              <button onClick={() => navigate({ kind: "settings" })}>
+                {t.playerSettings}
+              </button>
+              <button
+                className="primary"
+                disabled={
+                  busy ||
+                  jobs.some(
+                    (job) =>
+                      job.id === activeVideo.id &&
+                      ["complete", "running", "queued"].includes(job.status),
+                  )
+                }
+                onClick={() =>
+                  void run(() => download(activeVideo), t.finishDownload)
+                }
+              >
+                <Download />
+                {t.download}
+              </button>
+              <button
+                disabled={
+                  busy || !state.videos.some((v) => v.id === activeVideo.id)
+                }
+                aria-pressed={
+                  state.videos.find((v) => v.id === activeVideo.id)?.watched ??
+                  false
+                }
+                onClick={() =>
+                  void run(() =>
+                    mutate({
+                      type: "video.flags",
+                      id: activeVideo.id,
+                      watched: !state.videos.find(
+                        (v) => v.id === activeVideo.id,
+                      )?.watched,
+                    }),
+                  )
+                }
+              >
+                <Check />
+                {t.watched}
+              </button>
+              <a
+                href={`https://www.youtube.com/watch?v=${activeVideo.id}`}
+                target="_blank"
+                rel="noreferrer"
+              >
+                {t.source}
+              </a>
+            </div>
+            <p className="player-note">
+              {playbackPreferences?.playerBackend !== "custom" &&
+              !jobs.some(
+                (job) => job.id === activeVideo.id && job.status === "complete",
+              )
+                ? t.youtubePlayerHelp
+                : t.streamNote}
+            </p>
+          </div>
+        </aside>
+      )}
     </div>
   );
 }
@@ -1635,17 +1861,158 @@ function Empty({ title, text }: { title: string; text: string }) {
     </div>
   );
 }
+type YouTubePlayerInstance = {
+  destroy(): void;
+  getCurrentTime(): number;
+  getDuration(): number;
+  getPlayerState(): number;
+  getIframe(): HTMLIFrameElement;
+};
+type YouTubeIframeApi = {
+  Player: new (
+    iframe: HTMLIFrameElement,
+    options: {
+      events: {
+        onReady: (event: { target: YouTubePlayerInstance }) => void;
+        onStateChange: (event: {
+          data: number;
+          target: YouTubePlayerInstance;
+        }) => void;
+      };
+    },
+  ) => YouTubePlayerInstance;
+  PlayerState: { ENDED: number; PLAYING: number; PAUSED: number };
+};
+type YouTubeWindow = Window & {
+  YT?: YouTubeIframeApi;
+  onYouTubeIframeAPIReady?: () => void;
+};
+let youtubeApiPromise: Promise<YouTubeIframeApi> | null = null;
+function loadYouTubeIframeApi(): Promise<YouTubeIframeApi> {
+  const page = window as YouTubeWindow;
+  if (page.YT?.Player) return Promise.resolve(page.YT);
+  if (!youtubeApiPromise)
+    youtubeApiPromise = new Promise((resolve, reject) => {
+      const previousReady = page.onYouTubeIframeAPIReady,
+        script = document.createElement("script");
+      page.onYouTubeIframeAPIReady = () => {
+        previousReady?.();
+        if (page.YT?.Player) resolve(page.YT);
+        else reject(new Error("YouTube player API did not initialize"));
+      };
+      script.src = "https://www.youtube.com/iframe_api";
+      script.async = true;
+      script.onerror = () => reject(new Error("YouTube player API failed"));
+      document.head.append(script);
+    });
+  return youtubeApiPromise;
+}
+function YouTubePlayer({
+  video,
+  lang,
+  startAt,
+  onProgress,
+}: {
+  video: Video;
+  lang: Language;
+  startAt: number;
+  onProgress: (
+    id: string,
+    position: number,
+    duration: number,
+    force?: boolean,
+  ) => Promise<void>;
+}) {
+  const frame = useRef<HTMLIFrameElement>(null),
+    onProgressRef = useRef(onProgress),
+    [initialStart] = useState(startAt);
+  onProgressRef.current = onProgress;
+  useEffect(() => {
+    const iframe = frame.current;
+    if (!iframe) return;
+    let player: YouTubePlayerInstance | undefined,
+      interval = 0,
+      ready = false,
+      cancelled = false;
+    const save = (force = false) => {
+      if (!ready || !player) return;
+      const position = player.getCurrentTime(),
+        duration = player.getDuration();
+      if (duration > 0 && Number.isFinite(position))
+        void onProgressRef.current(video.id, position, duration, force);
+    };
+    void loadYouTubeIframeApi()
+      .then((api) => {
+        if (cancelled) return;
+        player = new api.Player(iframe, {
+          events: {
+            onReady(event) {
+              ready = true;
+              event.target.getIframe().title = `${dictionary(lang).youtubePlayer}: ${video.title}`;
+              interval = window.setInterval(() => {
+                if (event.target.getPlayerState() === api.PlayerState.PLAYING)
+                  save();
+              }, 5000);
+            },
+            onStateChange(event) {
+              if (
+                event.data === api.PlayerState.PAUSED ||
+                event.data === api.PlayerState.ENDED
+              )
+                save(true);
+            },
+          },
+        });
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+      save(true);
+      player?.destroy();
+    };
+  }, [video.id, video.title, lang]);
+  const parameters = new URLSearchParams({
+    rel: "0",
+    playsinline: "1",
+    hl: lang,
+    enablejsapi: "1",
+    origin: window.location.origin,
+  });
+  if (initialStart > 1) parameters.set("start", String(Math.floor(initialStart)));
+  return (
+    <div className="player-area youtube-player-area">
+      <iframe
+        ref={frame}
+        title={`${dictionary(lang).youtubePlayer}: ${video.title}`}
+        src={`https://www.youtube-nocookie.com/embed/${video.id}?${parameters}`}
+        referrerPolicy="strict-origin-when-cross-origin"
+        allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+        allowFullScreen
+      />
+    </div>
+  );
+}
 function Player({
   video,
   defaultQuality,
+  startAt,
   lang,
   api,
+  onProgress,
   onCompatibility,
 }: {
   video: Video;
   defaultQuality: number;
+  startAt: number;
   lang: Language;
   api: (path: string, body?: unknown) => Promise<any>;
+  onProgress: (
+    id: string,
+    position: number,
+    duration: number,
+    force?: boolean,
+  ) => Promise<void>;
   onCompatibility: () => void;
 }) {
   const t = dictionary(lang),
@@ -1695,14 +2062,43 @@ function Player({
               const element = ref.current;
               if (!element) return;
               element.playbackRate = speed;
-              if (!pending) return;
-              resume.current = null;
-              if (Number.isFinite(pending.time) && pending.time > 0)
+              if (pending) {
+                resume.current = null;
+                if (Number.isFinite(pending.time) && pending.time > 0)
+                  element.currentTime = Number.isFinite(element.duration)
+                    ? Math.min(pending.time, Math.max(0, element.duration - 0.1))
+                    : pending.time;
+                element.playbackRate = pending.speed;
+                if (!pending.paused) void element.play().catch(() => {});
+              } else if (startAt > 0)
                 element.currentTime = Number.isFinite(element.duration)
-                  ? Math.min(pending.time, Math.max(0, element.duration - 0.1))
-                  : pending.time;
-              element.playbackRate = pending.speed;
-              if (!pending.paused) void element.play().catch(() => {});
+                  ? Math.min(startAt, Math.max(0, element.duration - 0.1))
+                  : startAt;
+            }}
+            onTimeUpdate={() => {
+              const element = ref.current;
+              if (!element || !Number.isFinite(element.duration)) return;
+              void onProgress(video.id, element.currentTime, element.duration);
+            }}
+            onPause={() => {
+              const element = ref.current;
+              if (element && Number.isFinite(element.duration))
+                void onProgress(
+                  video.id,
+                  element.currentTime,
+                  element.duration,
+                  true,
+                );
+            }}
+            onEnded={() => {
+              const element = ref.current;
+              if (element && Number.isFinite(element.duration))
+                void onProgress(
+                  video.id,
+                  element.duration,
+                  element.duration,
+                  true,
+                );
             }}
             onError={() => setError(true)}
           />

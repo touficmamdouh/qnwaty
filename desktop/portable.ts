@@ -59,6 +59,11 @@ export async function* exportPortable(
     JSON.stringify({
       backup: createBackup(raw),
       management: managementBackup(store),
+      playbackProgress: store.sql
+        .prepare(
+          "SELECT video_id AS id,position,duration,updated_at AS updatedAt FROM playback_progress WHERE owner_id='local'",
+        )
+        .all(),
       files,
     }),
   );
@@ -103,6 +108,33 @@ export async function importPortable(store: Store, path: string) {
       seen = new Set<string>();
     let position = prefix.length + headerLength;
     const videoIds = new Set(parts.flatMap((p) => p.videos.map((v) => v.id)));
+    const playbackProgress = manifest.playbackProgress ?? [];
+    if (
+      !Array.isArray(playbackProgress) ||
+      playbackProgress.length > 100_000
+    )
+      throw new Error("Invalid playback progress");
+    const progressIds = new Set<string>();
+    for (const item of playbackProgress) {
+      if (
+        !item ||
+        typeof item !== "object" ||
+        typeof item.id !== "string" ||
+        !VIDEO_ID.test(item.id) ||
+        !videoIds.has(item.id) ||
+        progressIds.has(item.id) ||
+        !Number.isFinite(item.position) ||
+        !Number.isFinite(item.duration) ||
+        item.position < 0 ||
+        item.duration <= 0 ||
+        item.duration > 604800 ||
+        item.position > item.duration + 2 ||
+        !Number.isSafeInteger(item.updatedAt) ||
+        item.updatedAt < 0
+      )
+        throw new Error("Invalid playback progress");
+      progressIds.add(item.id);
+    }
     const channelIds = new Set(
       parts.flatMap((p) => p.channels.map((c) => c.id)),
     );
@@ -231,6 +263,27 @@ export async function importPortable(store: Store, path: string) {
             "INSERT INTO downloads(id,title,status,progress,filename,bytes,quality,created) VALUES (?,?,'complete',100,?,?,?,?) ON CONFLICT(id) DO UPDATE SET status='complete',progress=100,filename=excluded.filename,bytes=excluded.bytes,error=''",
           )
           .run(f.id, f.title, filename, f.bytes, f.quality, Date.now());
+      }
+      for (const progress of playbackProgress) {
+        if (
+          progress.position < 1 ||
+          (progress.position >= progress.duration * 0.95 &&
+            progress.duration - progress.position <= 30) ||
+          !store.sql
+            .prepare("SELECT id FROM videos WHERE owner_id='local' AND id=?")
+            .get(progress.id)
+        )
+          continue;
+        store.sql
+          .prepare(
+            "INSERT INTO playback_progress(owner_id,video_id,position,duration,updated_at) VALUES ('local',?,?,?,?) ON CONFLICT(owner_id,video_id) DO UPDATE SET position=excluded.position,duration=excluded.duration,updated_at=excluded.updated_at WHERE excluded.updated_at > playback_progress.updated_at",
+          )
+          .run(
+            progress.id,
+            progress.position,
+            progress.duration,
+            progress.updatedAt,
+          );
       }
       store.sql.exec("COMMIT");
     } catch (e) {

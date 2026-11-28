@@ -1,0 +1,130 @@
+name: Desktop release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+concurrency:
+  group: desktop-release-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.13.0"
+          package-manager-cache: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Read and verify application version
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(python3 -c 'import json; print(json.load(open("desktop/version.json"))["version"])')"
+          test "${GITHUB_REF_NAME#v}" = "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - run: sudo apt-get update
+      - run: sudo apt-get install -y squashfs-tools ffmpeg libgtk-3-0t64 libnss3 libasound2t64 libgbm1
+      - run: npm ci
+      - run: npm run desktop:prepare
+      - run: npm run desktop:check
+      - run: npm run desktop:test
+      - run: python -m unittest discover -s desktop -p "test_*.py"
+      - run: node --test tests/*.test.ts
+      - run: npm run desktop:package
+      - name: Verify AppImage and checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          image="desktop/release/Qanaaty-${{ steps.version.outputs.version }}-x86_64.AppImage"
+          "$image" --appimage-extract-and-run --self-test
+          (cd desktop/release && sha256sum --check "$(basename "$image").sha256")
+      - uses: actions/upload-artifact@v7
+        with:
+          name: qanaaty-linux-${{ steps.version.outputs.version }}
+          path: desktop/release/Qanaaty-${{ steps.version.outputs.version }}-x86_64.AppImage*
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.13.0"
+          package-manager-cache: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Read and verify application version
+        id: version
+        shell: pwsh
+        run: |
+          $version = (Get-Content desktop/version.json | ConvertFrom-Json).version
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid release version' }
+          if ($env:GITHUB_REF_NAME -ne "v$version") { throw 'Tag and application versions differ' }
+          "version=$version" >> $env:GITHUB_OUTPUT
+      - run: npm ci
+      - run: npm run desktop:prepare:windows
+      - run: npm run desktop:check
+      - run: npm run desktop:test
+      - run: python -m unittest discover -s desktop -p "test_*.py"
+      - run: node --test tests/*.test.ts
+      - run: npm run desktop:package:windows
+      - run: python desktop/verify-windows.py
+      - uses: actions/upload-artifact@v7
+        with:
+          name: qanaaty-windows-${{ steps.version.outputs.version }}
+          path: desktop/release/windows/*
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+  publish:
+    needs: [linux, windows]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: qanaaty-linux-${{ needs.linux.outputs.version }}
+          path: linux-release
+      - uses: actions/download-artifact@v8
+        with:
+          name: qanaaty-windows-${{ needs.windows.outputs.version }}
+          path: windows-release
+      - name: Verify release assets and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APP_VERSION: ${{ needs.linux.outputs.version }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$APP_VERSION" = "${{ needs.windows.outputs.version }}"
+          test "$RELEASE_TAG" = "v$APP_VERSION"
+          (cd linux-release && sha256sum --check ./*.sha256)
+          (cd windows-release && sha256sum --check ./*.sha256)
+          gh release create "$RELEASE_TAG" linux-release/* windows-release/* \
+            --title "Qanaaty $APP_VERSION" \
+            --notes-file "desktop/RELEASE-$APP_VERSION.md" \
+            --latest

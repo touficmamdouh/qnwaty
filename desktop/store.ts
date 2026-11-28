@@ -102,6 +102,9 @@ export function openStore(dataDir: string, schema: string) {
       throw e;
     }
   }
+  sql.exec(
+    "CREATE TABLE IF NOT EXISTS playback_progress(owner_id TEXT NOT NULL,video_id TEXT NOT NULL,position REAL NOT NULL,duration REAL NOT NULL,updated_at INTEGER NOT NULL,PRIMARY KEY(owner_id,video_id),FOREIGN KEY(owner_id,video_id) REFERENCES videos(owner_id,id) ON DELETE CASCADE)",
+  );
   sql
     .prepare(
       "UPDATE downloads SET status='failed',error='interrupted' WHERE status='running'",

@@ -442,6 +442,15 @@ main {
   padding: 2px 7px;
   border-radius: 3px;
 }
+.continue-progress {
+  position: absolute;
+  z-index: 2;
+  inset-inline: 8px;
+  inset-block-end: 5px;
+  width: calc(100% - 16px);
+  height: 5px;
+  accent-color: var(--red);
+}
 .video-content {
   padding: 16px 17px;
   display: flex;
@@ -713,6 +722,99 @@ dialog::backdrop {
 .player-modal > :not(.player-area) {
   flex-shrink: 0;
 }
+.floating-player {
+  position: fixed;
+  z-index: 30;
+  inset-inline-end: 18px;
+  inset-block-end: 18px;
+  width: min(390px, calc(100vw - 32px));
+  max-height: calc(100dvh - 36px);
+  overflow: auto;
+  color: #222831;
+  background: white;
+  border: 1px solid #aeb5bf;
+  border-radius: 9px;
+  box-shadow: 0 12px 36px #1115;
+}
+.floating-player.is-minimized {
+  width: min(286px, calc(100vw - 32px));
+}
+.floating-player-heading {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 11px;
+  border-bottom: 1px solid var(--line);
+}
+.floating-player-heading > div {
+  min-width: 0;
+  flex: 1;
+}
+.floating-player-heading h2 {
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.floating-player-heading p {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.4;
+}
+.floating-player-heading button {
+  min-width: 36px;
+  min-height: 36px;
+  padding: 6px;
+}
+.floating-player-heading button svg {
+  width: 17px;
+  height: 17px;
+}
+.floating-player-body {
+  display: grid;
+  min-width: 0;
+}
+.floating-player .player-area {
+  width: 100%;
+}
+.floating-player .player-area video {
+  min-height: 100px;
+  max-height: min(300px, calc(100dvh - 290px));
+}
+.floating-player .player-area iframe {
+  height: auto;
+  min-height: 200px;
+  max-height: 300px;
+}
+.floating-player .player-toolbar {
+  padding: 9px 11px;
+  gap: 7px;
+}
+.floating-player .player-toolbar button,
+.floating-player .player-toolbar a {
+  min-height: 36px;
+  padding: 6px 9px;
+  font-size: 11px;
+}
+.floating-player .player-note {
+  padding: 0 11px 10px;
+  font-size: 10px;
+}
+.floating-player.is-minimized .floating-player-body .playback-options,
+.floating-player.is-minimized .floating-player-body .player-toolbar,
+.floating-player.is-minimized .floating-player-body .player-note {
+  display: none;
+}
+.floating-player.is-minimized .player-area video {
+  min-height: 160px;
+  max-height: 200px;
+}
+.floating-player.is-minimized .player-area iframe {
+  height: 200px;
+  min-height: 200px;
+}
 .player-area {
   background: #12151b;
   position: relative;
@@ -924,6 +1026,15 @@ dialog::backdrop {
     width: calc(100vw - 24px);
     max-height: calc(100dvh - 24px);
     min-width: 0;
+  }
+  .floating-player {
+    inset-inline-end: 12px;
+    inset-block-end: 12px;
+    width: min(390px, calc(100vw - 24px));
+    max-height: calc(100dvh - 24px);
+  }
+  .floating-player.is-minimized {
+    width: min(286px, calc(100vw - 24px));
   }
   .dialog-heading {
     padding: 13px 15px;
