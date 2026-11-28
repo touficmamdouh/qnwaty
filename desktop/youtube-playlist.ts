@@ -26,6 +26,7 @@ type RawEntry = {
   duration?: unknown;
   is_short?: unknown;
   kind?: unknown;
+  availability?: unknown;
   url?: unknown;
   webpage_url?: unknown;
 };
@@ -130,6 +131,13 @@ function isShort(entry: RawEntry): boolean {
   });
 }
 
+function isUnavailable(entry: RawEntry): boolean {
+  return (
+    typeof entry.availability === "string" &&
+    !["public", "unlisted"].includes(entry.availability)
+  );
+}
+
 function metadata(entry: RawEntry, id: string): VideoInput {
   const timestamp = validTimestamp(entry.timestamp);
   const channelId = [entry.channel_id, entry.uploader_id].find(
@@ -204,11 +212,11 @@ export async function fetchYouTubePlaylist(
       continue;
     }
     if (seen.has(entry.id)) continue;
-    seen.add(entry.id);
-    if (isShort(entry)) {
+    if (isShort(entry) || isUnavailable(entry)) {
       skippedCount++;
       continue;
     }
+    seen.add(entry.id);
     videos.push(metadata(entry, entry.id));
   }
 

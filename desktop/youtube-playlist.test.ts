@@ -121,6 +121,16 @@ test("maps ordinary videos and skips Shorts explicitly identified by the source"
             title: "Short URL",
             url: "https://www.youtube.com/shorts/aqz-KE-bpKQ",
           },
+          {
+            id: "9bZkp7q19f0",
+            title: "Private video",
+            availability: "private",
+          },
+          {
+            id: "kJQP7kiw5Fk",
+            title: "Members-only video",
+            availability: "subscriber_only",
+          },
         ],
       }),
     },
@@ -143,7 +153,7 @@ test("maps ordinary videos and skips Shorts explicitly identified by the source"
   });
   assert.equal(result.videos[1]?.datePrecision, "unknown");
   assert.equal(result.videos[1]?.kind, undefined);
-  assert.equal(result.skippedCount, 2);
+  assert.equal(result.skippedCount, 4);
 });
 
 test("deduplicates by first occurrence and counts entries without valid video IDs as skipped", async () => {

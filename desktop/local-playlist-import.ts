@@ -5,6 +5,46 @@ import type { Store } from "./store.ts";
 
 const MAX_ENTRIES = 10_000;
 const MAX_PLAYLISTS = 100;
+const UNKNOWN_DATE = "1970-01-01T00:00:00.000Z";
+
+type ExistingVideo = {
+  title: string;
+  channel_id: string | null;
+  channel_title: string;
+  published_at: string;
+  kind: VideoInput["kind"] | null;
+  date_precision: VideoInput["datePrecision"] | null;
+  duration_seconds: number | null;
+};
+
+function preserveKnownMetadata(store: Store, video: VideoInput): VideoInput {
+  const existing = store.sql
+    .prepare(
+      "SELECT title,channel_id,channel_title,published_at,kind,date_precision,duration_seconds FROM videos WHERE owner_id=? AND id=?",
+    )
+    .get("local", video.id) as ExistingVideo | undefined;
+  if (!existing) return video;
+
+  const hasKnownDate =
+    existing.published_at !== UNKNOWN_DATE &&
+    existing.date_precision !== "unknown";
+  return {
+    ...video,
+    ...(video.title === video.id ? { title: existing.title } : {}),
+    channelId: video.channelId ?? existing.channel_id,
+    ...(video.channelTitle === "YouTube"
+      ? { channelTitle: existing.channel_title }
+      : {}),
+    ...(video.datePrecision === "unknown" && hasKnownDate
+      ? {
+          publishedAt: existing.published_at,
+          datePrecision: existing.date_precision ?? undefined,
+        }
+      : {}),
+    kind: video.kind ?? existing.kind ?? undefined,
+    duration: video.duration ?? existing.duration_seconds ?? undefined,
+  };
+}
 
 export async function saveYouTubePlaylistSnapshot(
   store: Store,
@@ -48,7 +88,7 @@ export async function saveYouTubePlaylistSnapshot(
       throw new AppError("الحد الأقصى 100 قائمة مشاهدة.");
 
     for (const video of videos) {
-      await saveVideo(store.db, "local", video);
+      await saveVideo(store.db, "local", preserveKnownMetadata(store, video));
       store.sql.prepare("DELETE FROM video_state WHERE id=?").run(video.id);
     }
     store.sql

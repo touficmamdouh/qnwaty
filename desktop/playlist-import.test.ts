@@ -110,6 +110,47 @@ test("imports unique videos in source order and reuses existing watched records"
   }
 });
 
+test("sparse playlist metadata does not replace richer metadata already in the library", async () => {
+  const saveSnapshot = await importer();
+  const f = await fixture();
+  try {
+    const known: VideoInput = {
+      ...video("M7lc1UVf-VE", "Known title"),
+      channelId: "UC_x5XG1OV2P6uZZ5FSM9Ttw",
+      channelTitle: "Google for Developers",
+      publishedAt: "2024-06-01T12:00:00.000Z",
+      datePrecision: "approximate",
+      duration: 543,
+    };
+    await saveVideo(f.store.db, "local", known);
+
+    await saveSnapshot(f.store, {
+      title: "Sparse metadata",
+      videos: [
+        {
+          ...video("M7lc1UVf-VE"),
+          title: "M7lc1UVf-VE",
+          publishedAt: "1970-01-01T00:00:00.000Z",
+          datePrecision: "unknown",
+        },
+      ],
+      skippedCount: 0,
+    });
+
+    const saved = (await loadLibrary(f.store.db, "local")).videos.find(
+      (item) => item.id === known.id,
+    );
+    assert.equal(saved?.title, "Known title");
+    assert.equal(saved?.channelId, known.channelId);
+    assert.equal(saved?.channelTitle, known.channelTitle);
+    assert.equal(saved?.publishedAt, known.publishedAt);
+    assert.equal(saved?.datePrecision, "approximate");
+    assert.equal(saved?.duration, 543);
+  } finally {
+    await f.close();
+  }
+});
+
 test("rejects a full playlist library and more than 10,000 source videos without writes", async () => {
   const saveSnapshot = await importer();
   const f = await fixture();

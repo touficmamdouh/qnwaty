@@ -5,6 +5,7 @@ import { AppError } from "../lib/types.ts";
 import type { ChannelResult, VideoInput } from "../lib/types.ts";
 import type { Tools } from "./media.ts";
 const exec = promisify(execFile);
+const CHANNEL_FETCH_WINDOW = 100;
 type Entry = {
   id?: string;
   title?: string;
@@ -29,7 +30,7 @@ async function readCatalog(url: string, tools: Tools): Promise<Catalog> {
       "--dump-single-json",
       "--skip-download",
       "--playlist-items",
-      "1:20",
+      `1:${CHANNEL_FETCH_WINDOW}`,
       "--socket-timeout",
       "20",
       "--retries",
