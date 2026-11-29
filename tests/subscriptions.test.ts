@@ -38,6 +38,15 @@ test("rejects malformed, empty, non-subscription and excessively large input wit
   }
 });
 
+test("rejects a Takeout file with more than ten thousand data rows", () => {
+  const rows = Array.from({ length: 10_001 }, (_, index) => {
+    const id = `UC${String(index).padStart(22, "0")}`;
+    return row(id, `Channel ${index}`);
+  });
+
+  assert.throws(() => parseSubscriptionsCsv(header + rows.join("\n")));
+});
+
 test("prepares only new channels while preserving existing titles and enforcing merged capacity", () => {
   const channels = parseSubscriptionsCsv(header + [row(first,"New title"),row(second,"New channel")].join("\n")).channels;
   const plan = prepareSubscriptionImport(channels,[{id:first,title:"Existing title",lastFetched:123}]);

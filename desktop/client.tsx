@@ -539,6 +539,28 @@ function App() {
       () => (imported ? t.importSuccess : ""),
     );
   }
+  async function importTakeoutCsvFromPicker() {
+    const token = ++fileToken.current;
+    await run(async () => {
+      const picked = await platformGateway.pickTakeoutCsv();
+      if (!picked) return;
+      setCsv(null);
+      if (picked.error) {
+        setError(picked.error === "unreadable" ? t.csvReadError : t.csvError);
+        return;
+      }
+      if (typeof picked.text !== "string") {
+        setError(t.csvReadError);
+        return;
+      }
+      try {
+        const parsed = parseSubscriptionsCsv(picked.text);
+        if (token === fileToken.current) setCsv(parsed);
+      } catch (error) {
+        setError(lang === "en" ? t.csvError : (error as Error).message);
+      }
+    }, "");
+  }
   const csvPlan = useMemo(() => {
     if (!csv) return null;
     try {
@@ -1068,6 +1090,17 @@ function App() {
                     {t.importArchive}
                   </button>
                 )}
+                {platformGateway.isAndroid && (
+                  <button
+                    className="button"
+                    type="button"
+                    disabled={busy}
+                    aria-describedby="import-help"
+                    onClick={() => void importTakeoutCsvFromPicker()}
+                  >
+                    {t.importTakeoutCsv}
+                  </button>
+                )}
                 <label htmlFor="import-file">
                   {platformGateway.isAndroid ? t.importFiles : t.import}
                 </label>
@@ -1077,15 +1110,20 @@ function App() {
                 <input
                   ref={upload}
                   id="import-file"
+                  name="library-import"
                   type="file"
-                  accept={platformGateway.isAndroid ? ".csv,.json" : ".csv,.json,.qanaaty"}
+                  accept={
+                    platformGateway.isAndroid
+                      ? ".json,application/json"
+                      : ".csv,.json,.qanaaty"
+                  }
                   disabled={busy}
                   aria-describedby="import-help"
                   onChange={(e) => void importFile(e.target.files?.[0])}
                 />
                 {csv && csvPlan && (
                   <div className="preview">
-                    <p>
+                    <p role="status" aria-live="polite">
                       {n(csv.channels.length)} {t.importReady} ·{" "}
                       {n(csvPlan.plan?.existingCount ?? 0)} {t.existing} ·{" "}
                       {n(csv.duplicateCount)} {t.duplicate} ·{" "}
@@ -1103,6 +1141,7 @@ function App() {
                     ) : csvPlan.plan?.data.channels.length ? (
                       <button
                         className="primary"
+                        type="button"
                         disabled={busy}
                         onClick={() =>
                           void run(async () => {

@@ -108,6 +108,46 @@ test("Android archive actions use the native picker and preserve cancellation", 
   assert.deepEqual(exported, [false, true]);
 });
 
+test("Android Takeout picker returns CSV text without importing it", async () => {
+  let imports = 0;
+  const selected = {
+    cancelled: false,
+    name: "subscriptions.csv",
+    text: "Channel Id,Channel Url,Channel Title\n",
+  };
+  const gateway = createPlatformGateway({
+    platform: "android",
+    native: {
+      pickTakeoutCsv: async () => selected,
+      mutateLibrary: async () => {
+        imports++;
+        throw new Error("Import requires explicit confirmation");
+      },
+    },
+    fetch: async () => {
+      throw new Error("Android CSV selection must not call HTTP");
+    },
+  });
+
+  assert.deepEqual(await gateway.pickTakeoutCsv(), {
+    name: "subscriptions.csv",
+    text: selected.text,
+  });
+  assert.equal(imports, 0);
+});
+
+test("Android Takeout picker cancellation stays silent", async () => {
+  const gateway = createPlatformGateway({
+    platform: "android",
+    native: { pickTakeoutCsv: async () => ({ cancelled: true }) },
+    fetch: async () => {
+      throw new Error("Android CSV picker must not call HTTP");
+    },
+  });
+
+  assert.equal(await gateway.pickTakeoutCsv(), null);
+});
+
 test("gateway errors keep useful messages from HTTP and native failures", async () => {
   const desktop = createPlatformGateway({
     platform: "desktop",

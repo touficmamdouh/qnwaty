@@ -3,6 +3,7 @@ package app.qanaaty.platform
 import androidx.activity.result.ActivityResult
 import app.qanaaty.archive.PortableArchive
 import app.qanaaty.files.ArchivePlugin
+import app.qanaaty.files.ImportFilePlugin
 import app.qanaaty.library.LibraryRepository
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
@@ -115,6 +116,19 @@ class LibraryPlugin : Plugin() {
     @PluginMethod
     fun importPortable(call: PluginCall) {
         startActivityForResult(call, ArchivePlugin.openIntent(), "portableImportSelected")
+    }
+
+    @PluginMethod
+    fun pickTakeoutCsv(call: PluginCall) {
+        startActivityForResult(call, ImportFilePlugin.openIntent(), "takeoutCsvSelected")
+    }
+
+    @ActivityCallback
+    fun takeoutCsvSelected(call: PluginCall, result: ActivityResult) {
+        val selected = ImportFilePlugin.handlePickedDocument(result.resultCode, result.data?.data) { uri ->
+            dispatch(call) { ImportFilePlugin.read(context, uri) }
+        }
+        if (!selected) call.resolve(JSObject().put("cancelled", true))
     }
 
     @ActivityCallback

@@ -222,11 +222,12 @@ export const en = {
     "A .qanaaty file includes your organization and watch state. Including video files makes the export larger. JSON exports from the web version can also be imported.",
   import: "Import a library or subscriptions",
   importArchive: "Import a .qanaaty archive",
-  importFiles: "Import JSON or subscriptions",
+  importFiles: "Import JSON backup",
   importHelp:
     "Choose .qanaaty, Qanaaty .json, or the extracted Google Takeout subscriptions .csv. Import merges data and keeps current items.",
   importAndroidHelp:
-    "Use the archive button to choose a .qanaaty file. JSON backups and Google Takeout subscriptions.csv can be selected below.",
+    "Choose a .qanaaty archive with the archive button. Use the Takeout button to preview subscriptions.csv, or select a JSON backup below.",
+  importTakeoutCsv: "Import Takeout subscriptions CSV",
   includeMedia: "Include downloaded files",
   importReady: "Channels ready to import",
   existing: "Already in library",
@@ -237,6 +238,7 @@ export const en = {
   importSuccess: "Import completed. Refresh channels to collect recent videos.",
   csvError:
     "Use an extracted subscriptions.csv with valid channel IDs, YouTube channel URLs and titles. The file limit is 5 MB; the merged library limit is 200 channels.",
+  csvReadError: "Could not read the selected CSV file. Try selecting it again.",
   fileLimit:
     "Choose a JSON file under 100 MB, or a .qanaaty archive under 100 GB.",
   takeout: "Export YouTube subscriptions",
@@ -494,11 +496,12 @@ export const ar: Record<Key, string> = {
     "ملف .qanaaty يحتوي على تنظيم المكتبة وحالة المشاهدة. تضمين ملفات الفيديو يزيد حجمه. يمكن أيضًا استيراد نسخ JSON من نسخة الويب.",
   import: "استيراد مكتبة أو اشتراكات",
   importArchive: "استيراد ملف .qanaaty",
-  importFiles: "استيراد JSON أو اشتراكات",
+  importFiles: "استيراد نسخة JSON",
   importHelp:
     "اختر .qanaaty أو .json من قنواتي أو ملف اشتراكات .csv بعد فك ضغط Google Takeout. الاستيراد يدمج البيانات ويحافظ على العناصر الحالية.",
   importAndroidHelp:
-    "استخدم زر الأرشيف لاختيار ملف .qanaaty. يمكنك اختيار نسخ JSON أو ملف subscriptions.csv من Google Takeout هنا.",
+    "استخدم زر الأرشيف لاختيار ملف .qanaaty. اختر زر Takeout لمعاينة subscriptions.csv، أو اختر نسخة JSON أدناه.",
+  importTakeoutCsv: "استيراد اشتراكات Takeout CSV",
   includeMedia: "تضمين الملفات المنزّلة",
   importReady: "قنوات جاهزة للاستيراد",
   existing: "موجودة بالفعل",
@@ -509,6 +512,7 @@ export const ar: Record<Key, string> = {
   importSuccess: "اكتمل الاستيراد. حدّث القنوات لجلب أحدث الفيديوهات.",
   csvError:
     "اختر subscriptions.csv بعد فك الضغط، بمعرّفات قنوات وروابط YouTube وأسماء صالحة. حد الملف ٥ ميجابايت، والمكتبة حتى ٢٠٠ قناة.",
+  csvReadError: "تعذرت قراءة ملف CSV المحدد. حاول اختياره مرة أخرى.",
   fileLimit:
     "اختر JSON أقل من ١٠٠ ميجابايت، أو أرشيف .qanaaty أقل من ١٠٠ جيجابايت.",
   takeout: "تصدير اشتراكات YouTube",

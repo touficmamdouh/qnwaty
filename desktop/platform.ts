@@ -45,6 +45,12 @@ export type ResolvedVideo = {
 export type LibraryCommand = Record<string, unknown>;
 export type DownloadCommand = Record<string, unknown>;
 export type StorageCommand = Record<string, unknown>;
+export type TakeoutCsvResult = {
+  cancelled: boolean;
+  name?: string;
+  text?: string;
+  error?: "too-large" | "not-csv" | "invalid-utf8" | "unreadable";
+};
 
 export type NativeLibraryPlugin = {
   loadLibrary(): Promise<LibraryResult>;
@@ -74,6 +80,7 @@ export type NativeLibraryPlugin = {
   cancelDownload(options: { id: string }): Promise<DownloadResult>;
   importPortable(): Promise<{ ok?: boolean; cancelled: boolean }>;
   exportPortable(options: { includeMedia: boolean }): Promise<{ uri?: string; cancelled: boolean }>;
+  pickTakeoutCsv(): Promise<TakeoutCsvResult>;
 };
 
 export type PlatformGateway = {
@@ -97,6 +104,7 @@ export type PlatformGateway = {
   cancelDownload(id: string): Promise<DownloadResult>;
   importPortable(source: Blob | string): Promise<void>;
   importPortableFromPicker(): Promise<boolean>;
+  pickTakeoutCsv(): Promise<Omit<TakeoutCsvResult, "cancelled"> | null>;
   exportPortable(includeMedia: boolean): Promise<Blob | string | null>;
 };
 
@@ -218,6 +226,13 @@ export function createPlatformGateway(options: GatewayOptions): PlatformGateway 
     importPortableFromPicker: async () => {
       if (options.platform !== "android") return false;
       return !(await invoke("importPortable")).cancelled;
+    },
+    pickTakeoutCsv: async () => {
+      if (options.platform !== "android") return null;
+      const result = await invoke("pickTakeoutCsv");
+      if (result.cancelled) return null;
+      const { cancelled, ...selected } = result;
+      return selected;
     },
     exportPortable: async (includeMedia) => {
       if (options.platform === "android") {
