@@ -1,45 +1,85 @@
 package app.qanaaty.platform
 
+import app.qanaaty.library.LibraryRepository
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
+import org.json.JSONObject
+import java.util.concurrent.Executors
 
 @CapacitorPlugin(name = "QanaatyLibrary")
 class LibraryPlugin : Plugin() {
+    private val executor = Executors.newSingleThreadExecutor()
+    private val repositoryLock = Any()
+    @Volatile private var libraryRepository: LibraryRepository? = null
+
+    private fun repository(): LibraryRepository = libraryRepository ?: synchronized(repositoryLock) {
+        libraryRepository ?: LibraryRepository(context).also { libraryRepository = it }
+    }
+
+    private fun dispatch(call: PluginCall, operation: () -> Any?) {
+        executor.execute {
+            try {
+                val result = operation()
+                if (result == null) call.resolve() else call.resolve(result as com.getcapacitor.JSObject)
+            } catch (error: Throwable) {
+                call.reject(error.message ?: "Could not complete the library operation.")
+            }
+        }
+    }
+
+    private fun objectOption(call: PluginCall, key: String): JSONObject =
+        call.getObject(key) ?: throw IllegalArgumentException("Invalid $key.")
+
     private fun unavailable(call: PluginCall) {
-        call.reject("Android library storage is not available yet.")
+        call.reject("This Android operation is not available yet.")
     }
 
     @PluginMethod
-    fun loadLibrary(call: PluginCall) = unavailable(call)
+    fun loadLibrary(call: PluginCall) = dispatch(call) { repository().loadLibrary() }
 
     @PluginMethod
-    fun mutateLibrary(call: PluginCall) = unavailable(call)
+    fun mutateLibrary(call: PluginCall) = dispatch(call) {
+        repository().mutateLibrary(objectOption(call, "command"))
+    }
 
     @PluginMethod
-    fun getPreferences(call: PluginCall) = unavailable(call)
+    fun getPreferences(call: PluginCall) = dispatch(call) { repository().getPreferences() }
 
     @PluginMethod
-    fun patchPreferences(call: PluginCall) = unavailable(call)
+    fun patchPreferences(call: PluginCall) = dispatch(call) {
+        repository().patchPreferences(objectOption(call, "patch"))
+    }
 
     @PluginMethod
-    fun getPlaybackProgress(call: PluginCall) = unavailable(call)
+    fun getPlaybackProgress(call: PluginCall) = dispatch(call) { repository().getPlaybackProgress() }
 
     @PluginMethod
-    fun savePlaybackProgress(call: PluginCall) = unavailable(call)
+    fun savePlaybackProgress(call: PluginCall) = dispatch(call) {
+        val progress = objectOption(call, "progress")
+        repository().savePlaybackProgress(
+            progress.getString("id"),
+            progress.getDouble("position"),
+            progress.getDouble("duration"),
+        )
+    }
 
     @PluginMethod
-    fun getDownloads(call: PluginCall) = unavailable(call)
+    fun getDownloads(call: PluginCall) = dispatch(call) { repository().getDownloads() }
 
     @PluginMethod
-    fun mutateDownloads(call: PluginCall) = unavailable(call)
+    fun mutateDownloads(call: PluginCall) = dispatch(call) {
+        repository().mutateDownloads(objectOption(call, "command"))
+    }
 
     @PluginMethod
-    fun getStorage(call: PluginCall) = unavailable(call)
+    fun getStorage(call: PluginCall) = dispatch(call) { repository().getStorage() }
 
     @PluginMethod
-    fun mutateStorage(call: PluginCall) = unavailable(call)
+    fun mutateStorage(call: PluginCall) = dispatch(call) {
+        repository().mutateStorage(objectOption(call, "command"))
+    }
 
     @PluginMethod
     fun refreshChannels(call: PluginCall) = unavailable(call)
@@ -51,10 +91,21 @@ class LibraryPlugin : Plugin() {
     fun resolveVideo(call: PluginCall) = unavailable(call)
 
     @PluginMethod
-    fun startDownload(call: PluginCall) = unavailable(call)
+    fun startDownload(call: PluginCall) = dispatch(call) {
+        val command = com.getcapacitor.JSObject()
+            .put("action", "add")
+            .put("id", call.getString("id"))
+            .put("quality", call.getInt("quality", 360))
+        repository().mutateDownloads(command)
+    }
 
     @PluginMethod
-    fun cancelDownload(call: PluginCall) = unavailable(call)
+    fun cancelDownload(call: PluginCall) = dispatch(call) {
+        val command = com.getcapacitor.JSObject()
+            .put("action", "cancel")
+            .put("id", call.getString("id"))
+        repository().mutateDownloads(command)
+    }
 
     @PluginMethod
     fun importPortable(call: PluginCall) = unavailable(call)
