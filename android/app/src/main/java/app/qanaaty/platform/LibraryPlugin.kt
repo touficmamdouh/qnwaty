@@ -1,9 +1,14 @@
 package app.qanaaty.platform
 
+import androidx.activity.result.ActivityResult
+import app.qanaaty.archive.PortableArchive
+import app.qanaaty.files.ArchivePlugin
 import app.qanaaty.library.LibraryRepository
+import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
+import com.getcapacitor.annotation.ActivityCallback
 import com.getcapacitor.annotation.CapacitorPlugin
 import org.json.JSONObject
 import java.util.concurrent.Executors
@@ -108,8 +113,33 @@ class LibraryPlugin : Plugin() {
     }
 
     @PluginMethod
-    fun importPortable(call: PluginCall) = unavailable(call)
+    fun importPortable(call: PluginCall) {
+        startActivityForResult(call, ArchivePlugin.openIntent(), "portableImportSelected")
+    }
+
+    @ActivityCallback
+    fun portableImportSelected(call: PluginCall, result: ActivityResult) {
+        val selected = ArchivePlugin.handlePickedDocument(result.resultCode, result.data?.data) { uri ->
+            dispatch(call) {
+                ArchivePlugin(context, PortableArchive(context, repository())).import(uri)
+            }
+        }
+        if (!selected) call.resolve(JSObject().put("cancelled", true))
+    }
 
     @PluginMethod
-    fun exportPortable(call: PluginCall) = unavailable(call)
+    fun exportPortable(call: PluginCall) {
+        startActivityForResult(call, ArchivePlugin.createIntent(), "portableExportSelected")
+    }
+
+    @ActivityCallback
+    fun portableExportSelected(call: PluginCall, result: ActivityResult) {
+        val selected = ArchivePlugin.handlePickedDocument(result.resultCode, result.data?.data) { uri ->
+            val includeMedia = call.getBoolean("includeMedia") == true
+            dispatch(call) {
+                ArchivePlugin(context, PortableArchive(context, repository())).export(uri, includeMedia)
+            }
+        }
+        if (!selected) call.resolve(JSObject().put("cancelled", true))
+    }
 }

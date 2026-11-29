@@ -28,6 +28,21 @@ data class VideoRecord(
     val duration: Int? = null,
 )
 
+data class PortableMediaSource(
+    val id: String,
+    val title: String,
+    val quality: Int,
+    val file: File,
+    val bytes: Long,
+)
+
+data class PortableSnapshot(
+    val library: JSONObject,
+    val management: JSONObject,
+    val playbackProgress: JSONArray,
+    val media: List<PortableMediaSource>,
+)
+
 class LibraryRepository(context: Context) : Closeable {
     private val helper = LibraryDatabase.open(context)
     private val lock = ReentrantLock()
@@ -53,6 +68,150 @@ class LibraryRepository(context: Context) : Closeable {
 
     fun saveVideo(video: VideoRecord) = write {
         saveVideoUnlocked(checkedVideo(video))
+    }
+
+    fun <T> withPortableSnapshot(includeMedia: Boolean, operation: (PortableSnapshot) -> T): T =
+        lock.withLock {
+            val db = writableDatabase()
+            db.beginTransactionNonExclusive()
+            try {
+                val result = operation(portableSnapshotUnlocked(includeMedia))
+                db.setTransactionSuccessful()
+                result
+            } finally {
+                db.endTransaction()
+            }
+        }
+
+    fun existingDownloadIds(): Set<String> = read {
+        val ids = mutableSetOf<String>()
+        query("SELECT id FROM downloads") { c -> ids.add(c.getString(0)) }
+        ids
+    }
+
+    fun mergePortable(manifest: JSONObject, importedFiles: JSONArray): JSObject = write {
+        val backup = manifest.optJSONObject("backup")
+            ?: throw IllegalArgumentException("Invalid archive backup.")
+        val backupVersion = exactInteger(backup.opt("version"), "backup version")
+        if (backup.opt("format") != "qanaaty" || backupVersion !in 1..2)
+            throw IllegalArgumentException("Unsupported archive backup.")
+        val parts = when (backupVersion) {
+            1 -> listOf(backup)
+            2 -> {
+                val values = requiredArray(backup, "parts")
+                if (values.length() == 0 || values.length() > 100_000)
+                    throw IllegalArgumentException("Invalid archive backup parts.")
+                (0 until values.length()).map { values.getJSONObject(it) }
+            }
+            else -> throw IllegalArgumentException("Unsupported archive backup.")
+        }
+
+        val incomingChannels = mutableSetOf<String>()
+        val incomingVideos = linkedMapOf<String, String?>()
+        val incomingVideoPayloads = mutableMapOf<String, String>()
+        for (part in parts) {
+            if (part.opt("format") != "qanaaty" || exactInteger(part.opt("version"), "part version") != 1)
+                throw IllegalArgumentException("Invalid archive backup part.")
+            val channels = requiredArray(part, "channels")
+            for (index in 0 until channels.length())
+                incomingChannels.add(checkedChannelId(text(channels.getJSONObject(index), "id", 24)))
+            val videos = requiredArray(part, "videos")
+            for (index in 0 until videos.length()) {
+                val source = videos.getJSONObject(index)
+                val id = checkedVideoId(text(source, "id", 11))
+                val channelId = when {
+                    !source.has("channelId") -> throw IllegalArgumentException("Missing channelId.")
+                    source.isNull("channelId") -> null
+                    else -> checkedChannelId(source.get("channelId") as? String
+                        ?: throw IllegalArgumentException("Invalid channelId."))
+                }
+                val payload = source.toString()
+                if (incomingVideos.containsKey(id)) {
+                    if (incomingVideos[id] != channelId || incomingVideoPayloads[id] != payload)
+                        throw IllegalArgumentException("Archive contains conflicting copies of a video.")
+                } else {
+                    incomingVideos[id] = channelId
+                    incomingVideoPayloads[id] = payload
+                }
+            }
+        }
+        if (incomingChannels.size > 10_000 || incomingVideos.size > 100_000)
+            throw IllegalArgumentException("Archive library exceeds the allowed limit.")
+
+        val management = manifest.optJSONObject("management")
+        val channelMarks = parsePortableChannelMarks(management, incomingChannels)
+        val videoMarks = parsePortableVideoMarks(management, incomingVideos.keys, channelMarks, incomingVideos)
+        val progress = parsePortableProgress(manifest, incomingVideos.keys)
+        validatePortableFiles(importedFiles, incomingVideos.keys)
+
+        val existingChannels = tableIds("channels")
+        val existingVideos = tableIds("videos")
+        val localChannels = mutableMapOf<String, ChannelMark>()
+        query("SELECT id,status,previous_status,deleted_at,batch_id FROM channel_state") { c ->
+            localChannels[c.getString(0)] = ChannelMark(c.getString(1), c.getString(2), c.getLong(3), c.getString(4))
+        }
+
+        for (part in parts) importLibraryPart(part, archive = true)
+
+        val remappedBatches = mutableMapOf<String, String>()
+        fun remapBatch(batch: String): String = if (batch.isEmpty()) "" else
+            remappedBatches.getOrPut(batch) { UUID.randomUUID().toString().replace("-", "") }
+
+        channelMarks.forEach { mark ->
+            if (mark.id !in existingChannels) {
+                writableDatabase().execSQL(
+                    "INSERT INTO channel_state(id,status,previous_status,deleted_at,batch_id) VALUES (?,?,?,?,?) ON CONFLICT DO NOTHING",
+                    arrayOf<Any?>(mark.id, mark.status, mark.previousStatus, mark.deletedAt, remapBatch(mark.batchId)),
+                )
+            }
+        }
+        videoMarks.forEach { mark ->
+            if (mark.id !in existingVideos) {
+                writableDatabase().execSQL(
+                    "INSERT INTO video_state(id,deleted_at,batch_id,purged) VALUES (?,?,?,?) ON CONFLICT DO NOTHING",
+                    arrayOf<Any?>(mark.id, mark.deletedAt, remapBatch(mark.batchId), if (mark.purged) 1 else 0),
+                )
+            }
+        }
+        for ((videoId, channelId) in incomingVideos) {
+            if (videoId in existingVideos || channelId == null) continue
+            val local = localChannels[channelId] ?: continue
+            if (local.status !in listOf("trashed", "purged")) continue
+            writableDatabase().execSQL(
+                "INSERT INTO video_state(id,deleted_at,batch_id,purged) VALUES (?,?,?,?) ON CONFLICT DO NOTHING",
+                arrayOf<Any?>(videoId, local.deletedAt, local.batchId, if (local.status == "purged") 1 else 0),
+            )
+            if (local.status == "purged")
+                writableDatabase().delete("videos", "owner_id='local' AND id=?", arrayOf(videoId))
+        }
+
+        progress.forEach { item ->
+            val id = item.getString("id")
+            val position = item.getDouble("position")
+            val duration = item.getDouble("duration")
+            if (position < 1 || isNearlyComplete(position, duration) || !exists("videos", id)) return@forEach
+            writableDatabase().execSQL(
+                "INSERT INTO playback_progress(owner_id,video_id,position,duration,updated_at) VALUES ('local',?,?,?,?) ON CONFLICT(owner_id,video_id) DO UPDATE SET position=excluded.position,duration=excluded.duration,updated_at=excluded.updated_at WHERE excluded.updated_at>playback_progress.updated_at",
+                arrayOf<Any?>(id, position, duration, item.getLong("updatedAt")),
+            )
+        }
+
+        for (index in 0 until importedFiles.length()) {
+            val item = importedFiles.getJSONObject(index)
+            val id = item.getString("id")
+            if (downloadRow(id) != null) continue
+            val filename = text(item, "filename", 120)
+            val file = safeDownloadFile(filename)
+                ?: throw IllegalArgumentException("Invalid imported media path.")
+            val bytes = item.getLong("bytes")
+            if (!file.isFile || file.length() != bytes)
+                throw IllegalArgumentException("Imported media file is missing or incomplete.")
+            writableDatabase().execSQL(
+                "INSERT INTO downloads(id,title,status,progress,filename,bytes,quality,created,error) VALUES (?,?, 'complete',100,?,?,?,?, '') ON CONFLICT DO NOTHING",
+                arrayOf<Any?>(id, text(item, "title", 500), filename, bytes, exactInteger(item.opt("quality"), "quality"), System.currentTimeMillis()),
+            )
+        }
+        JSObject().put("ok", true)
     }
 
     fun loadLibrary(): JSObject = read { managedLibraryUnlocked() }
@@ -535,7 +694,201 @@ class LibraryRepository(context: Context) : Closeable {
         writableDatabase().execSQL("UPDATE video_state SET purged=1 WHERE id=?", arrayOf<Any?>(id))
     }
 
-    private fun importLibraryPart(data: JSONObject) {
+    private fun portableSnapshotUnlocked(includeMedia: Boolean): PortableSnapshot {
+        val raw = rawStateUnlocked()
+        val media = mutableListOf<PortableMediaSource>()
+        if (includeMedia) {
+            query("SELECT id,title,filename,quality,created FROM downloads WHERE status='complete' ORDER BY created,id") { c ->
+                val id = checkedVideoId(c.getString(0))
+                val filename = c.getStringOrNull(2)
+                    ?: throw IllegalArgumentException("A downloaded file has no stored name.")
+                val file = safeDownloadFile(filename)
+                    ?: throw IllegalArgumentException("Invalid downloaded file path.")
+                if (!file.isFile) throw IllegalArgumentException("A downloaded file is missing.")
+                media.add(PortableMediaSource(id, c.getString(1), c.getInt(3), file, file.length()))
+                if ((0 until raw.videos.length()).none { raw.videos.getJSONObject(it).optString("id") == id }) {
+                    val date = Instant.ofEpochMilli(c.getLong(4)).toString()
+                    raw.videos.put(
+                        JSObject()
+                            .put("id", id)
+                            .put("title", c.getString(1))
+                            .put("channelId", JSONObject.NULL)
+                            .put("channelTitle", "Downloaded video")
+                            .put("publishedAt", date)
+                            .put("addedAt", date)
+                            .put("watched", false)
+                            .put("watchLater", false),
+                    )
+                }
+            }
+        }
+        val channelMarks = JSONArray()
+        query("SELECT id,status,previous_status,deleted_at,batch_id FROM channel_state ORDER BY id") { c ->
+            channelMarks.put(
+                JSObject()
+                    .put("id", c.getString(0))
+                    .put("status", c.getString(1))
+                    .put("previous_status", c.getString(2))
+                    .put("deleted_at", c.getLong(3))
+                    .put("batch_id", c.getString(4)),
+            )
+        }
+        val videoMarks = JSONArray()
+        query("SELECT id,deleted_at,batch_id,purged FROM video_state ORDER BY id") { c ->
+            videoMarks.put(
+                JSObject()
+                    .put("id", c.getString(0))
+                    .put("deleted_at", c.getLong(1))
+                    .put("batch_id", c.getString(2))
+                    .put("purged", c.getInt(3)),
+            )
+        }
+        return PortableSnapshot(
+            library = JSObject()
+                .put("channels", raw.channels)
+                .put("videos", raw.videos)
+                .put("groups", raw.groups)
+                .put("playlists", raw.playlists)
+                .put("memberships", raw.memberships)
+                .put("entries", raw.entries),
+            management = JSObject().put("version", 1).put("channels", channelMarks).put("videos", videoMarks),
+            playbackProgress = getPlaybackProgress().getJSONArray("progress"),
+            media = media,
+        )
+    }
+
+    private fun tableIds(table: String): Set<String> {
+        val ids = mutableSetOf<String>()
+        query("SELECT id FROM $table WHERE owner_id='local'") { c -> ids.add(c.getString(0)) }
+        return ids
+    }
+
+    private fun parsePortableChannelMarks(
+        management: JSONObject?,
+        channelIds: Set<String>,
+    ): List<PortableChannelMark> {
+        if (management == null) return emptyList()
+        if (exactInteger(management.opt("version"), "lifecycle version") != 1)
+            throw IllegalArgumentException("Invalid lifecycle metadata.")
+        val source = requiredArray(management, "channels")
+        if (source.length() > 10_000) throw IllegalArgumentException("Invalid lifecycle metadata.")
+        val seen = mutableSetOf<String>()
+        val batches = mutableSetOf<String>()
+        return (0 until source.length()).map { index ->
+            val item = source.getJSONObject(index)
+            val id = checkedChannelId(text(item, "id", 24))
+            val status = text(item, "status", 16)
+            val previous = text(item, "previous_status", 16)
+            val deletedAt = safeLongNumber(item.opt("deleted_at"), "deleted_at")
+            val batchId = batchIdentifier(item.opt("batch_id"), allowEmpty = true)
+            if (!seen.add(id) || status !in listOf("followed", "unfollowed", "trashed", "purged") ||
+                previous !in listOf("followed", "unfollowed") ||
+                ((status == "trashed" || status == "purged") && (deletedAt == 0L || batchId.isEmpty())) ||
+                (status != "purged" && id !in channelIds))
+                throw IllegalArgumentException("Invalid channel lifecycle metadata.")
+            if ((status == "trashed" || status == "purged") && !batches.add(batchId))
+                throw IllegalArgumentException("Invalid shared channel batch.")
+            PortableChannelMark(id, status, previous, deletedAt, batchId)
+        }
+    }
+
+    private fun parsePortableVideoMarks(
+        management: JSONObject?,
+        videoIds: Set<String>,
+        channelMarks: List<PortableChannelMark>,
+        videoChannels: Map<String, String?>,
+    ): List<PortableVideoMark> {
+        if (management == null) return emptyList()
+        val source = requiredArray(management, "videos")
+        if (source.length() > 100_000) throw IllegalArgumentException("Invalid lifecycle metadata.")
+        val seen = mutableSetOf<String>()
+        val batches = channelMarks.filter { it.status == "trashed" || it.status == "purged" }
+            .associate { it.batchId to it.id }
+        return (0 until source.length()).map { index ->
+            val item = source.getJSONObject(index)
+            val id = checkedVideoId(text(item, "id", 11))
+            val deletedAt = safeLongNumber(item.opt("deleted_at"), "deleted_at")
+            val batchId = batchIdentifier(item.opt("batch_id"), allowEmpty = false)
+            val purged = exactInteger(item.opt("purged"), "purged")
+            if (!seen.add(id) || deletedAt == 0L || purged !in 0..1 || (purged == 0 && id !in videoIds))
+                throw IllegalArgumentException("Invalid video lifecycle metadata.")
+            val batchChannel = batches[batchId]
+            if (batchChannel != null && videoChannels.containsKey(id) && videoChannels[id] != batchChannel)
+                throw IllegalArgumentException("Invalid video channel batch.")
+            PortableVideoMark(id, deletedAt, batchId, purged == 1)
+        }
+    }
+
+    private fun parsePortableProgress(manifest: JSONObject, videoIds: Set<String>): List<JSONObject> {
+        val source = if (!manifest.has("playbackProgress") || manifest.isNull("playbackProgress")) JSONArray()
+            else requiredArray(manifest, "playbackProgress")
+        if (source.length() > 100_000) throw IllegalArgumentException("Invalid playback progress.")
+        val seen = mutableSetOf<String>()
+        return (0 until source.length()).map { index ->
+            val item = source.getJSONObject(index)
+            val id = checkedVideoId(text(item, "id", 11))
+            val position = finiteNumber(item.opt("position"), "position")
+            val duration = finiteNumber(item.opt("duration"), "duration")
+            val updatedAt = safeLongNumber(item.opt("updatedAt"), "updatedAt")
+            if (!seen.add(id) || id !in videoIds || position < 0 || duration <= 0 || duration > 604800 || position > duration + 2)
+                throw IllegalArgumentException("Invalid playback progress.")
+            JSONObject().put("id", id).put("position", position).put("duration", duration).put("updatedAt", updatedAt)
+        }
+    }
+
+    private fun validatePortableFiles(files: JSONArray, videoIds: Set<String>) {
+        if (files.length() > 100_000) throw IllegalArgumentException("Invalid media manifest.")
+        val seen = mutableSetOf<String>()
+        for (index in 0 until files.length()) {
+            val item = files.getJSONObject(index)
+            val id = checkedVideoId(text(item, "id", 11))
+            val title = text(item, "title", 500)
+            val quality = exactInteger(item.opt("quality"), "quality")
+            val bytes = safeLongNumber(item.opt("bytes"), "bytes")
+            val digest = text(item, "sha256", 64)
+            val filename = if (item.has("filename")) text(item, "filename", 120) else null
+            if (!seen.add(id) || id !in videoIds || title.isEmpty() ||
+                quality !in listOf(360, 720, 1080) || bytes <= 0 || bytes > 100_000_000_000L ||
+                !Regex("^[a-f0-9]{64}$").matches(digest) ||
+                (filename != null && safeDownloadFile(filename) == null))
+                throw IllegalArgumentException("Invalid media entry.")
+        }
+    }
+
+    private fun exactInteger(value: Any?, name: String): Int {
+        val number = value as? Number ?: throw IllegalArgumentException("Invalid $name.")
+        val double = number.toDouble()
+        if (!double.isFinite() || double % 1.0 != 0.0 || double < Int.MIN_VALUE || double > Int.MAX_VALUE)
+            throw IllegalArgumentException("Invalid $name.")
+        return double.toInt()
+    }
+
+    private fun safeLongNumber(value: Any?, name: String): Long {
+        val number = value as? Number ?: throw IllegalArgumentException("Invalid $name.")
+        val double = number.toDouble()
+        if (!double.isFinite() || double < 0 || double % 1.0 != 0.0 || double > 9_007_199_254_740_991.0)
+            throw IllegalArgumentException("Invalid $name.")
+        return double.toLong()
+    }
+
+    private fun finiteNumber(value: Any?, name: String): Double {
+        val number = value as? Number ?: throw IllegalArgumentException("Invalid $name.")
+        val double = number.toDouble()
+        if (!double.isFinite()) throw IllegalArgumentException("Invalid $name.")
+        return double
+    }
+
+    private fun batchIdentifier(value: Any?, allowEmpty: Boolean): String {
+        val batch = value as? String ?: throw IllegalArgumentException("Invalid batch ID.")
+        if (batch.length > 80 || (!allowEmpty && batch.isEmpty()) || !Regex("^[A-Za-z0-9_-]*$").matches(batch))
+            throw IllegalArgumentException("Invalid batch ID.")
+        return batch
+    }
+
+    private fun isNearlyComplete(position: Double, duration: Double) =
+        position >= duration * 0.95 && duration - position <= 30
+
+    private fun importLibraryPart(data: JSONObject, archive: Boolean = false) {
         val version = data.opt("version") as? Number
         if (data.opt("format") != "qanaaty" || version?.toDouble() != 1.0)
             throw IllegalArgumentException("Unsupported library backup.")
@@ -543,7 +896,11 @@ class LibraryRepository(context: Context) : Closeable {
         val videos = requiredArray(data, "videos")
         val groups = requiredArray(data, "groups")
         val playlists = requiredArray(data, "playlists")
-        if (channels.length() > 200 || videos.length() > 2000 || groups.length() > 100 || playlists.length() > 100)
+        val channelLimit = if (archive) 10_000 else 200
+        val videoLimit = if (archive) 100_000 else 2000
+        if (channels.length() > channelLimit ||
+            videos.length() > videoLimit ||
+            groups.length() > 100 || playlists.length() > 100)
             throw IllegalArgumentException("Library backup exceeds the allowed limit.")
         val parsedChannels = (0 until channels.length()).map { index ->
             val channel = channels.getJSONObject(index)
@@ -589,7 +946,7 @@ class LibraryRepository(context: Context) : Closeable {
         ensureUnique(parsedVideos.map { it.id }, "videos")
         ensureUnique(parsedGroups.map { it.first }, "groups")
         ensureUnique(parsedPlaylists.map { it.first }, "playlists")
-        ensureCombinedLimit("channels", parsedChannels.map { it.id }.toSet(), 200)
+        ensureCombinedLimit("channels", parsedChannels.map { it.id }.toSet(), if (archive) 10_000 else 200)
         ensureCombinedLimit("groups", parsedGroups.map { it.first }.toSet(), 100)
         ensureCombinedLimit("playlists", parsedPlaylists.map { it.first }.toSet(), 100)
 
@@ -598,7 +955,8 @@ class LibraryRepository(context: Context) : Closeable {
         val videoIds = parsedVideos.map { it.id }.toSet()
         val playlistIds = parsedPlaylists.map { it.first }.toSet()
         val memberships = requiredArray(data, "memberships")
-        if (memberships.length() > 2000) throw IllegalArgumentException("Too many memberships.")
+        val membershipLimit = if (archive) 100_000 else 2000
+        if (memberships.length() > membershipLimit) throw IllegalArgumentException("Too many memberships.")
         val parsedMemberships = (0 until memberships.length()).map { index ->
             val item = memberships.getJSONObject(index)
             checkedIdentifier(text(item, "groupId", 80)) to checkedChannelId(text(item, "channelId", 24))
@@ -607,7 +965,8 @@ class LibraryRepository(context: Context) : Closeable {
             throw IllegalArgumentException("Backup has memberships without matching groups or channels.")
 
         val entries = requiredArray(data, "entries")
-        if (entries.length() > 5000) throw IllegalArgumentException("Too many playlist entries.")
+        val entryLimit = if (archive) 200_000 else 5000
+        if (entries.length() > entryLimit) throw IllegalArgumentException("Too many playlist entries.")
         val parsedEntries = (0 until entries.length()).map { index ->
             val item = entries.getJSONObject(index)
             val position = safeNonNegativeLong(item, "position")
@@ -968,6 +1327,19 @@ class LibraryRepository(context: Context) : Closeable {
 
     private data class ChannelMark(val status: String, val previousStatus: String, val deletedAt: Long, val batchId: String)
     private data class VideoMark(val deletedAt: Long, val batchId: String, val purged: Boolean)
+    private data class PortableChannelMark(
+        val id: String,
+        val status: String,
+        val previousStatus: String,
+        val deletedAt: Long,
+        val batchId: String,
+    )
+    private data class PortableVideoMark(
+        val id: String,
+        val deletedAt: Long,
+        val batchId: String,
+        val purged: Boolean,
+    )
 
     companion object {
         private val CHANNEL_ID = Regex("^UC[A-Za-z0-9_-]{22}$")

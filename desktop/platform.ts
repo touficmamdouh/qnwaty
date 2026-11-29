@@ -72,11 +72,12 @@ export type NativeLibraryPlugin = {
     quality: number;
   }): Promise<DownloadResult>;
   cancelDownload(options: { id: string }): Promise<DownloadResult>;
-  importPortable(options: { uri: string }): Promise<{ ok: boolean }>;
-  exportPortable(options: { includeMedia: boolean }): Promise<{ uri: string }>;
+  importPortable(): Promise<{ ok?: boolean; cancelled: boolean }>;
+  exportPortable(options: { includeMedia: boolean }): Promise<{ uri?: string; cancelled: boolean }>;
 };
 
 export type PlatformGateway = {
+  isAndroid: boolean;
   loadLibrary(): Promise<LibraryResult>;
   mutateLibrary(command: LibraryCommand): Promise<LibraryResult>;
   getPreferences(): Promise<PlaybackPreferences>;
@@ -95,7 +96,8 @@ export type PlatformGateway = {
   startDownload(input: { id: string; quality: number }): Promise<DownloadResult>;
   cancelDownload(id: string): Promise<DownloadResult>;
   importPortable(source: Blob | string): Promise<void>;
-  exportPortable(includeMedia: boolean): Promise<Blob | string>;
+  importPortableFromPicker(): Promise<boolean>;
+  exportPortable(includeMedia: boolean): Promise<Blob | string | null>;
 };
 
 type GatewayOptions = {
@@ -165,6 +167,7 @@ export function createPlatformGateway(options: GatewayOptions): PlatformGateway 
       : request<T>(path, body);
 
   return {
+    isAndroid: options.platform === "android",
     loadLibrary: () => call("loadLibrary", "/api/library"),
     mutateLibrary: (command) => call("mutateLibrary", "/api/library", options.platform === "android" ? { command } : command),
     getPreferences: () => call("getPreferences", "/api/preferences"),
@@ -194,10 +197,7 @@ export function createPlatformGateway(options: GatewayOptions): PlatformGateway 
         : request("/api/downloads", { action: "cancel", id }),
     importPortable: async (source) => {
       if (options.platform === "android") {
-        if (typeof source !== "string")
-          throw new Error("Choose the archive from Android storage.");
-        await invoke("importPortable", { uri: source });
-        return;
+        throw new Error("Choose the archive using the Android file picker.");
       }
       const response = await fetcher("/api/portable", {
         method: "POST",
@@ -215,9 +215,15 @@ export function createPlatformGateway(options: GatewayOptions): PlatformGateway 
         );
       }
     },
+    importPortableFromPicker: async () => {
+      if (options.platform !== "android") return false;
+      return !(await invoke("importPortable")).cancelled;
+    },
     exportPortable: async (includeMedia) => {
-      if (options.platform === "android")
-        return (await invoke("exportPortable", { includeMedia })).uri;
+      if (options.platform === "android") {
+        const result = await invoke("exportPortable", { includeMedia });
+        return result.cancelled ? null : result.uri ?? null;
+      }
       const response = await fetcher(
         `/api/portable?media=${includeMedia ? "1" : "0"}`,
       );

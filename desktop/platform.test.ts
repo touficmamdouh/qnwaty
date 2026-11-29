@@ -80,6 +80,34 @@ test("Android gateway invokes its native method with the exact command and skips
   assert.deepEqual(received, command);
 });
 
+test("Android archive actions use the native picker and preserve cancellation", async () => {
+  const exported: boolean[] = [];
+  const gateway = createPlatformGateway({
+    platform: "android",
+    native: {
+      importPortable: async () => ({ cancelled: true }),
+      exportPortable: async ({ includeMedia }) => {
+        exported.push(includeMedia);
+        return includeMedia
+          ? { cancelled: false, uri: "content://provider/library.qanaaty" }
+          : { cancelled: true };
+      },
+    },
+    fetch: async () => {
+      throw new Error("Android archive actions must not call HTTP");
+    },
+  });
+
+  assert.equal(gateway.isAndroid, true);
+  assert.equal(await gateway.importPortableFromPicker(), false);
+  assert.equal(await gateway.exportPortable(false), null);
+  assert.equal(
+    await gateway.exportPortable(true),
+    "content://provider/library.qanaaty",
+  );
+  assert.deepEqual(exported, [false, true]);
+});
+
 test("gateway errors keep useful messages from HTTP and native failures", async () => {
   const desktop = createPlatformGateway({
     platform: "desktop",

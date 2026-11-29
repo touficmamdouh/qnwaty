@@ -217,11 +217,16 @@ export const en = {
     "No account is required. The library stays on this computer. Use an export to transfer it to another device.",
   export: "Export library",
   exportMedia: "Export library + downloaded videos",
+  exportSuccess: "The library archive was saved.",
   exportNote:
     "A .qanaaty file includes your organization and watch state. Including video files makes the export larger. JSON exports from the web version can also be imported.",
   import: "Import a library or subscriptions",
+  importArchive: "Import a .qanaaty archive",
+  importFiles: "Import JSON or subscriptions",
   importHelp:
     "Choose .qanaaty, Qanaaty .json, or the extracted Google Takeout subscriptions .csv. Import merges data and keeps current items.",
+  importAndroidHelp:
+    "Use the archive button to choose a .qanaaty file. JSON backups and Google Takeout subscriptions.csv can be selected below.",
   includeMedia: "Include downloaded files",
   importReady: "Channels ready to import",
   existing: "Already in library",
@@ -484,11 +489,16 @@ export const ar: Record<Key, string> = {
     "لا تحتاج إلى حساب. تُحفظ المكتبة على هذا الكمبيوتر. استخدم التصدير لنقلها إلى جهاز آخر.",
   export: "تصدير المكتبة",
   exportMedia: "تصدير المكتبة والفيديوهات المنزّلة",
+  exportSuccess: "تم حفظ نسخة المكتبة.",
   exportNote:
     "ملف .qanaaty يحتوي على تنظيم المكتبة وحالة المشاهدة. تضمين ملفات الفيديو يزيد حجمه. يمكن أيضًا استيراد نسخ JSON من نسخة الويب.",
   import: "استيراد مكتبة أو اشتراكات",
+  importArchive: "استيراد ملف .qanaaty",
+  importFiles: "استيراد JSON أو اشتراكات",
   importHelp:
     "اختر .qanaaty أو .json من قنواتي أو ملف اشتراكات .csv بعد فك ضغط Google Takeout. الاستيراد يدمج البيانات ويحافظ على العناصر الحالية.",
+  importAndroidHelp:
+    "استخدم زر الأرشيف لاختيار ملف .qanaaty. يمكنك اختيار نسخ JSON أو ملف subscriptions.csv من Google Takeout هنا.",
   includeMedia: "تضمين الملفات المنزّلة",
   importReady: "قنوات جاهزة للاستيراد",
   existing: "موجودة بالفعل",

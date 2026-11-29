@@ -310,6 +310,16 @@ function App() {
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
+    return output !== null;
+  }
+  async function runExport(includeMedia: boolean) {
+    let saved = false;
+    await run(
+      async () => {
+        saved = await exportLibrary(includeMedia);
+      },
+      () => (saved ? t.exportSuccess : ""),
+    );
   }
   useEffect(() => {
     void run(load, "");
@@ -515,6 +525,19 @@ function App() {
       file.name.toLowerCase().endsWith(".csv") ? "" : t.importSuccess,
     );
     if (upload.current) upload.current.value = "";
+  }
+  async function importArchiveFromPicker() {
+    let imported = false;
+    await run(
+      async () => {
+        imported = await platformGateway.importPortableFromPicker();
+        if (imported) {
+          await load();
+          await poll();
+        }
+      },
+      () => (imported ? t.importSuccess : ""),
+    );
   }
   const csvPlan = useMemo(() => {
     if (!csv) return null;
@@ -1022,7 +1045,7 @@ function App() {
                     className="button"
                     type="button"
                     disabled={busy}
-                    onClick={() => void run(() => exportLibrary(false), "")}
+                    onClick={() => void runExport(false)}
                   >
                     {t.export}
                   </button>
@@ -1030,18 +1053,32 @@ function App() {
                     className="button"
                     type="button"
                     disabled={busy}
-                    onClick={() => void run(() => exportLibrary(true), "")}
+                    onClick={() => void runExport(true)}
                   >
                     {t.exportMedia}
                   </button>
                 </div>
-                <label htmlFor="import-file">{t.import}</label>
-                <p id="import-help">{t.importHelp}</p>
+                {platformGateway.isAndroid && (
+                  <button
+                    className="button"
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void importArchiveFromPicker()}
+                  >
+                    {t.importArchive}
+                  </button>
+                )}
+                <label htmlFor="import-file">
+                  {platformGateway.isAndroid ? t.importFiles : t.import}
+                </label>
+                <p id="import-help">
+                  {platformGateway.isAndroid ? t.importAndroidHelp : t.importHelp}
+                </p>
                 <input
                   ref={upload}
                   id="import-file"
                   type="file"
-                  accept=".csv,.json,.qanaaty"
+                  accept={platformGateway.isAndroid ? ".csv,.json" : ".csv,.json,.qanaaty"}
                   disabled={busy}
                   aria-describedby="import-help"
                   onChange={(e) => void importFile(e.target.files?.[0])}
