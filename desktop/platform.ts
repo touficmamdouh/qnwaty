@@ -47,6 +47,12 @@ export type ResolvedVideo = {
   ext?: string;
   vcodec?: string;
   acodec?: string;
+  audioSrc?: string;
+  audioHeaders?: Record<string, string>;
+  audioExt?: string;
+  audioVcodec?: string;
+  audioAcodec?: string;
+  mode?: "progressive" | "dash" | "merged";
 };
 export type NativePlaybackSnapshot = {
   id: string | null;

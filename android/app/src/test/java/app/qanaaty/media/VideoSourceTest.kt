@@ -31,6 +31,9 @@ class VideoSourceTest {
     fun qualityZeroMeansAutomaticAndHigherQualityCannotExceedTheSelectedMaximum() {
         assertEquals(360, VideoSource.parseResolved("dQw4w9WgXcQ", 0, valid, now).height)
         assertThrows(IllegalArgumentException::class.java) {
+            VideoSource.parseResolved("dQw4w9WgXcQ", 0, JSONObject(valid.toString()).put("height", 1080), now)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
             VideoSource.parseResolved("dQw4w9WgXcQ", 360, JSONObject(valid.toString().replace("360", "480")), now)
         }
     }
@@ -45,6 +48,71 @@ class VideoSourceTest {
         }
         assertThrows(IllegalArgumentException::class.java) {
             VideoSource.parseResolved("dQw4w9WgXcQ", 720, separateVideo, now)
+        }
+    }
+
+    @Test
+    fun acceptsSeparateTrustedH264VideoAndAacAudioForPlayback() {
+        val adaptive = JSONObject()
+            .put("url", "https://rr1---sn.googlevideo.com/video?expire=1800003600")
+            .put("audio_url", "https://rr2---sn.googlevideo.com/audio?expire=1800003600")
+            .put("height", 360)
+            .put("ext", "mp4")
+            .put("vcodec", "avc1.4d401e")
+            .put("acodec", "mp4a.40.2")
+            .put("audio_ext", "m4a")
+            .put("audio_vcodec", "none")
+            .put("http_headers", JSONObject().put("User-Agent", "Qanaaty Android"))
+
+        val source = VideoSource.parsePlaybackResolved("dQw4w9WgXcQ", 360, adaptive, now)
+
+        assertEquals("https://rr1---sn.googlevideo.com/video?expire=1800003600", source.uri)
+        assertEquals("https://rr2---sn.googlevideo.com/audio?expire=1800003600", source.audioUri)
+        assertEquals("Qanaaty Android", source.headers["User-Agent"])
+    }
+
+    @Test
+    fun rejectsUntrustedAudioStream() {
+        val adaptive = JSONObject()
+            .put("url", "https://rr1---sn.googlevideo.com/video?expire=1800003600")
+            .put("audio_url", "https://evil.example/audio?expire=1800003600")
+            .put("height", 360)
+            .put("ext", "mp4")
+            .put("vcodec", "avc1.4d401e")
+            .put("acodec", "mp4a.40.2")
+            .put("audio_ext", "m4a")
+            .put("audio_vcodec", "none")
+
+        assertThrows(IllegalArgumentException::class.java) {
+            VideoSource.parsePlaybackResolved("dQw4w9WgXcQ", 360, adaptive, now)
+        }
+    }
+
+    @Test
+    fun acceptsTrustedAdaptiveDashManifestWithinTheSelectedQuality() {
+        val dash = JSONObject()
+            .put("mode", "dash")
+            .put("url", "https://manifest.googlevideo.com/api/manifest/dash/test?expire=1800003600")
+            .put("height", 360)
+            .put("ext", "mpd")
+            .put("vcodec", "avc1.4d401e")
+            .put("acodec", "mp4a.40.2")
+
+        val source = VideoSource.parsePlaybackResolved("dQw4w9WgXcQ", 360, dash, now)
+
+        assertEquals("application/dash+xml", source.mimeType)
+        assertEquals(true, source.dash)
+        assertEquals(360, source.height)
+        assertThrows(IllegalArgumentException::class.java) {
+            VideoSource.parsePlaybackResolved("dQw4w9WgXcQ", 360, JSONObject(dash.toString()).put("height", 720), now)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            VideoSource.parsePlaybackResolved(
+                "dQw4w9WgXcQ",
+                360,
+                JSONObject(dash.toString()).put("url", "https://evil.example/manifest.mpd"),
+                now,
+            )
         }
     }
 

@@ -206,8 +206,14 @@ class MediaPlugin : Plugin(), PlaybackEventListener {
             .put("ext", source.optString("ext"))
             .put("vcodec", source.optString("vcodec"))
             .put("acodec", source.optString("acodec"))
+            .put("mode", source.optString("mode"))
             .put("http_headers", headers)
-        return VideoSource.parseResolved(id, quality, data)
+        source.optString("audioSrc").takeIf { it.isNotBlank() }?.let { data.put("audio_url", it) }
+        source.optString("audioExt").takeIf { it.isNotBlank() }?.let { data.put("audio_ext", it) }
+        source.optString("audioVcodec").takeIf { it.isNotBlank() }?.let { data.put("audio_vcodec", it) }
+        source.optString("audioAcodec").takeIf { it.isNotBlank() }?.let { data.put("audio_acodec", it) }
+        source.optJSONObject("audioHeaders")?.let { data.put("audio_http_headers", it) }
+        return VideoSource.parsePlaybackResolved(id, quality, data)
     }
 
     private fun ensurePlayerView(service: PlaybackService) {

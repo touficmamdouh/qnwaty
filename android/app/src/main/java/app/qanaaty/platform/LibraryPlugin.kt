@@ -135,17 +135,30 @@ class LibraryPlugin : Plugin() {
                 .put("headers", JSONObject())
                 .put("expiresAt", JSONObject.NULL)
         }
-        val source = VideoSource(ChaquopyVideoSourceExtractor(context)).resolve(videoId, quality)
-        JSObject()
+        val source = VideoSource(ChaquopyVideoSourceExtractor(context)).resolvePlayback(videoId, quality)
+        val result = JSObject()
             .put("src", source.uri)
             .put("height", source.height)
             .put("offline", false)
             .put("compatible", true)
-            .put("ext", "mp4")
+            .put("mode", when {
+                source.dash -> "dash"
+                source.audioUri != null -> "merged"
+                else -> "progressive"
+            })
+            .put("ext", if (source.dash) "mpd" else "mp4")
             .put("vcodec", "avc1")
             .put("acodec", "mp4a")
             .put("headers", JSONObject(source.headers))
             .put("expiresAt", source.expiresAtMillis ?: JSONObject.NULL)
+        if (source.audioUri != null) {
+            result.put("audioSrc", source.audioUri)
+                .put("audioHeaders", JSONObject(source.audioHeaders))
+                .put("audioExt", "m4a")
+                .put("audioVcodec", "none")
+                .put("audioAcodec", "mp4a")
+        }
+        result
     }
 
     @PluginMethod

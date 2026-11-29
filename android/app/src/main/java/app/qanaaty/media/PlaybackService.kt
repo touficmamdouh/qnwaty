@@ -8,6 +8,7 @@ import android.webkit.WebSettings
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
@@ -17,7 +18,9 @@ import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import app.qanaaty.catalog.ChaquopyVideoSourceExtractor
@@ -32,6 +35,8 @@ class PlaybackService : MediaSessionService(), PlaybackCommandSink {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val workExecutor: ExecutorService = Executors.newSingleThreadExecutor()
     private lateinit var httpFactory: DefaultHttpDataSource.Factory
+    private lateinit var mediaSourceFactory: DefaultMediaSourceFactory
+    private lateinit var trackSelector: DefaultTrackSelector
     private lateinit var player: ExoPlayer
     private var mediaSession: MediaSession? = null
     private var sourceRefreshAttempted = false
@@ -60,8 +65,11 @@ class PlaybackService : MediaSessionService(), PlaybackCommandSink {
                 .filterKeys { it.lowercase() != "user-agent" }
             if (headers.isEmpty()) spec else spec.withAdditionalHeaders(headers)
         }
+        mediaSourceFactory = DefaultMediaSourceFactory(resolving)
+        trackSelector = DefaultTrackSelector(this)
         player = ExoPlayer.Builder(this)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(resolving))
+            .setMediaSourceFactory(mediaSourceFactory)
+            .setTrackSelector(trackSelector)
             .setAudioAttributes(AudioAttributes.DEFAULT, true)
             .setHandleAudioBecomingNoisy(true)
             .build()
@@ -90,23 +98,51 @@ class PlaybackService : MediaSessionService(), PlaybackCommandSink {
 
     private fun playInternal(request: PlaybackRequest) {
         mainHandler.post {
+            val qualityLimit = request.maxHeight.takeIf { it > 0 } ?: 720
+            trackSelector.setParameters(
+                trackSelector.buildUponParameters()
+                    .setPreferredVideoMimeType(MimeTypes.VIDEO_H264)
+                    .setMaxVideoSize(Int.MAX_VALUE, qualityLimit)
+                    .build(),
+            )
             val userAgent = request.source.headers.entries
                 .firstOrNull { it.key.equals("User-Agent", ignoreCase = true) }?.value
                 ?: WebSettings.getDefaultUserAgent(applicationContext)
             httpFactory.setUserAgent(userAgent)
+            StreamHeaderCache.beginPlayback(request.source.headers)
             StreamHeaderCache.put(request.source.uri, request.source.headers)
+            request.source.audioUri?.let { StreamHeaderCache.put(it, request.source.audioHeaders) }
             val metadata = MediaMetadata.Builder()
                 .setTitle(request.title)
                 .setArtist("Qanaaty")
                 .build()
-            val item = MediaItem.Builder()
+            val videoItem = MediaItem.Builder()
                 .setMediaId(request.videoId)
                 .setUri(request.source.uri)
                 .setMimeType(request.source.mimeType)
                 .setMediaMetadata(metadata)
                 .setTag(request)
                 .build()
-            player.setMediaItem(item, request.startPositionMs)
+            val audioUri = request.source.audioUri
+            if (audioUri == null) {
+                player.setMediaItem(videoItem, request.startPositionMs)
+            } else {
+                val audioItem = MediaItem.Builder()
+                    .setMediaId(request.videoId)
+                    .setUri(audioUri)
+                    .setMimeType("audio/mp4")
+                    .setMediaMetadata(metadata)
+                    .setTag(request)
+                    .build()
+                player.setMediaSource(
+                    MergingMediaSource(
+                        true,
+                        mediaSourceFactory.createMediaSource(videoItem),
+                        mediaSourceFactory.createMediaSource(audioItem),
+                    ),
+                    request.startPositionMs,
+                )
+            }
             player.setPlaybackParameters(PlaybackParameters(request.speed))
             player.playWhenReady = request.playWhenReady
             player.prepare()
@@ -264,10 +300,16 @@ private object StreamHeaderCache {
     private val values = object : LinkedHashMap<String, Map<String, String>>(8, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Map<String, String>>?): Boolean = size > 8
     }
+    private var fallbackHeaders: Map<String, String> = emptyMap()
+
+    @Synchronized fun beginPlayback(headers: Map<String, String>) {
+        values.clear()
+        fallbackHeaders = headers.toMap()
+    }
 
     @Synchronized fun put(uri: String, headers: Map<String, String>) {
         values[uri] = headers.toMap()
     }
 
-    @Synchronized fun get(uri: String): Map<String, String> = values[uri].orEmpty()
+    @Synchronized fun get(uri: String): Map<String, String> = values[uri] ?: fallbackHeaders
 }

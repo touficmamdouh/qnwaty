@@ -37,13 +37,21 @@ class ChaquopyVideoSourceExtractor(context: Context) : VideoSourceExtractor {
     private val appContext = context.applicationContext
 
     override fun resolve(videoId: String, maxHeight: Int): JSONObject {
+        return callResolver("resolve_json", videoId, maxHeight)
+    }
+
+    override fun resolvePlayback(videoId: String, maxHeight: Int): JSONObject {
+        return callResolver("resolve_playback_json", videoId, maxHeight)
+    }
+
+    private fun callResolver(method: String, videoId: String, maxHeight: Int): JSONObject {
         AndroidJavascriptRuntime.attach(appContext)
         synchronized(ChaquopyCatalogExtractor.pythonLock) {
             if (!Python.isStarted()) Python.start(AndroidPlatform(appContext))
         }
         val result = Python.getInstance()
             .getModule("qanaaty_jsc_android")
-            .callAttr("resolve_json", videoId, maxHeight, WebSettings.getDefaultUserAgent(appContext))
+            .callAttr(method, videoId, maxHeight, WebSettings.getDefaultUserAgent(appContext))
             .toString()
         if (result.length > 32_000) throw IllegalStateException("The video source response is too large.")
         return JSONObject(result)

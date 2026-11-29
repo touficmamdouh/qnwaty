@@ -4,8 +4,8 @@ Windows 10 (1809 or newer) / Windows 11, x64. The application supports Arabic an
 
 ## Install or run without installation
 
-- Installer: open `Qanaaty-0.2.7-windows-x64-setup.exe`. It installs for the current user without administrator access. A Start menu shortcut is created; the desktop shortcut is optional.
-- Portable ZIP: extract **the entire** `Qanaaty-0.2.7-windows-x64-portable.zip`, then open `Qanaaty/Qanaaty.exe`. Keep the other files and folders beside the executable. Do not run it from inside the ZIP.
+- Installer: open `Qanaaty-0.2.8-windows-x64-setup.exe`. It installs for the current user without administrator access. A Start menu shortcut is created; the desktop shortcut is optional.
+- Portable ZIP: extract **the entire** `Qanaaty-0.2.8-windows-x64-portable.zip`, then open `Qanaaty/Qanaaty.exe`. Keep the other files and folders beside the executable. Do not run it from inside the ZIP.
 
 المثبّت يثبت البرنامج للمستخدم الحالي. وللنسخة المحمولة، فك ضغط الملف بالكامل ثم افتح `Qanaaty.exe` من مجلد Qanaaty، مع الاحتفاظ بباقي الملفات بجواره. اختر العربية أو English من محدد اللغة داخل التطبيق.
 
@@ -26,8 +26,8 @@ Playback and refresh need internet; completed downloads and the saved library wo
 In PowerShell, from the download folder:
 
 ```powershell
-Get-FileHash .\Qanaaty-0.2.7-windows-x64-setup.exe -Algorithm SHA256
-Get-Content .\Qanaaty-0.2.7-windows-x64-setup.exe.sha256
+Get-FileHash .\Qanaaty-0.2.8-windows-x64-setup.exe -Algorithm SHA256
+Get-Content .\Qanaaty-0.2.8-windows-x64-setup.exe.sha256
 ```
 
 Compare the hash with the adjacent `.sha256` file. Use the portable ZIP filename for that edition.
