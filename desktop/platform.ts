@@ -41,6 +41,8 @@ export type ResolvedVideo = {
   height: number;
   offline: boolean;
   compatible?: boolean;
+  headers?: Record<string, string>;
+  expiresAt?: number | null;
 };
 export type LibraryCommand = Record<string, unknown>;
 export type DownloadCommand = Record<string, unknown>;

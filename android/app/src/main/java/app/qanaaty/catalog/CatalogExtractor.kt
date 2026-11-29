@@ -1,6 +1,9 @@
 package app.qanaaty.catalog
 
 import android.content.Context
+import android.webkit.WebSettings
+import app.qanaaty.media.AndroidJavascriptRuntime
+import app.qanaaty.media.VideoSourceExtractor
 import com.chaquo.python.Python
 import com.chaquo.python.android.AndroidPlatform
 import org.json.JSONObject
@@ -26,6 +29,23 @@ class ChaquopyCatalogExtractor(context: Context) : CatalogExtractor {
 
     companion object {
         private const val MAX_JSON_CHARS = 16_000_000
-        private val pythonLock = Any()
+        internal val pythonLock = Any()
+    }
+}
+
+class ChaquopyVideoSourceExtractor(context: Context) : VideoSourceExtractor {
+    private val appContext = context.applicationContext
+
+    override fun resolve(videoId: String, maxHeight: Int): JSONObject {
+        AndroidJavascriptRuntime.attach(appContext)
+        synchronized(ChaquopyCatalogExtractor.pythonLock) {
+            if (!Python.isStarted()) Python.start(AndroidPlatform(appContext))
+        }
+        val result = Python.getInstance()
+            .getModule("qanaaty_jsc_android")
+            .callAttr("resolve_json", videoId, maxHeight, WebSettings.getDefaultUserAgent(appContext))
+            .toString()
+        if (result.length > 32_000) throw IllegalStateException("The video source response is too large.")
+        return JSONObject(result)
     }
 }

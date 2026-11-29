@@ -2,11 +2,13 @@ package app.qanaaty.platform
 
 import androidx.activity.result.ActivityResult
 import app.qanaaty.archive.PortableArchive
-import app.qanaaty.catalog.CatalogService
 import app.qanaaty.catalog.ChaquopyCatalogExtractor
+import app.qanaaty.catalog.CatalogService
+import app.qanaaty.catalog.ChaquopyVideoSourceExtractor
 import app.qanaaty.files.ArchivePlugin
 import app.qanaaty.files.ImportFilePlugin
 import app.qanaaty.library.LibraryRepository
+import app.qanaaty.media.VideoSource
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
@@ -45,10 +47,6 @@ class LibraryPlugin : Plugin() {
 
     private fun objectOption(call: PluginCall, key: String): JSONObject =
         call.getObject(key) ?: throw IllegalArgumentException("Invalid $key.")
-
-    private fun unavailable(call: PluginCall) {
-        call.reject("This Android operation is not available yet.")
-    }
 
     @PluginMethod
     fun loadLibrary(call: PluginCall) = dispatch(call) { repository().loadLibrary() }
@@ -108,7 +106,18 @@ class LibraryPlugin : Plugin() {
     }
 
     @PluginMethod
-    fun resolveVideo(call: PluginCall) = unavailable(call)
+    fun resolveVideo(call: PluginCall) = dispatch(call) {
+        val videoId = call.getString("id") ?: ""
+        val quality = call.getInt("quality", 0) ?: 0
+        val source = VideoSource(ChaquopyVideoSourceExtractor(context)).resolve(videoId, quality)
+        JSObject()
+            .put("src", source.uri)
+            .put("height", source.height)
+            .put("offline", false)
+            .put("compatible", true)
+            .put("headers", JSONObject(source.headers))
+            .put("expiresAt", source.expiresAtMillis ?: JSONObject.NULL)
+    }
 
     @PluginMethod
     fun startDownload(call: PluginCall) = dispatch(call) {
