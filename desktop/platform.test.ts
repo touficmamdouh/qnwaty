@@ -108,6 +108,67 @@ test("Android archive actions use the native picker and preserve cancellation", 
   assert.deepEqual(exported, [false, true]);
 });
 
+test("Android media gateway forwards playback controls and returns unsubscribe", async () => {
+  const calls: unknown[][] = [];
+  const listener = (_snapshot: unknown) => {};
+  const handle = { remove: async () => { calls.push(["remove"]); } };
+  const gateway = createPlatformGateway({
+    platform: "android",
+    media: {
+      playVideo: async (input) => { calls.push(["playVideo", input]); return { ok: true }; },
+      pause: async () => { calls.push(["pause"]); return { ok: true }; },
+      seekTo: async (input) => { calls.push(["seekTo", input]); return { ok: true }; },
+      setSpeed: async (input) => { calls.push(["setSpeed", input]); return { ok: true }; },
+      setPresentation: async (input) => { calls.push(["setPresentation", input]); return { ok: true }; },
+      setPlayerBounds: async (input) => { calls.push(["setPlayerBounds", input]); return { ok: true }; },
+      getPlaybackState: async () => ({
+        id: "dQw4w9WgXcQ", title: "Video", position: 12, duration: 60,
+        bufferedPosition: 24, isPlaying: true, playbackState: 3, height: 360,
+        speed: 1, offline: false, error: null,
+      }),
+      attachPlayerView: async () => { calls.push(["attachPlayerView"]); return { attached: true }; },
+      stop: async () => { calls.push(["stop"]); return { ok: true }; },
+      enterPictureInPicture: async () => ({ entered: true }),
+      supportsPictureInPicture: async () => { calls.push(["supportsPictureInPicture"]); return { supported: true }; },
+      addListener: async (event, callback) => {
+        calls.push(["addListener", event, callback]);
+        return handle;
+      },
+    },
+    fetch: async () => { throw new Error("Android media must not use HTTP."); },
+  });
+  const source = {
+    src: "https://rr1---sn.googlevideo.com/videoplayback?expire=1800003600",
+    height: 360, offline: false, headers: { "User-Agent": "Qanaaty" },
+  };
+
+  await gateway.playNativeVideo({
+    id: "dQw4w9WgXcQ", title: "Video", source, quality: 360,
+    startPosition: 12, speed: 1.25, playWhenReady: true,
+  });
+  await gateway.pauseNativePlayback();
+  await gateway.seekNativePlayback(20);
+  await gateway.setNativePlaybackSpeed(1.5);
+  await gateway.setNativePresentation("mini");
+  await gateway.setNativePlayerBounds({ left: 1, top: 2, width: 300, height: 169, visible: true });
+  assert.equal((await gateway.getNativePlaybackState())?.position, 12);
+  assert.equal(await gateway.attachNativePlayerView(), true);
+  assert.equal(await gateway.enterNativePictureInPicture(), true);
+  assert.equal(await gateway.nativePictureInPictureSupported(), true);
+  const unsubscribe = await gateway.addNativePlaybackListener(listener);
+  unsubscribe();
+  await gateway.stopNativePlayback();
+
+  assert.deepEqual(calls.map(([name]) => name), [
+    "playVideo", "pause", "seekTo", "setSpeed", "setPresentation",
+    "setPlayerBounds", "attachPlayerView", "supportsPictureInPicture", "addListener", "remove", "stop",
+  ]);
+  assert.deepEqual(calls[0], ["playVideo", {
+    id: "dQw4w9WgXcQ", title: "Video", source, quality: 360,
+    startPosition: 12, speed: 1.25, playWhenReady: true,
+  }]);
+});
+
 test("Android Takeout picker returns CSV text without importing it", async () => {
   let imports = 0;
   const selected = {

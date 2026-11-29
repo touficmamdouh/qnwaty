@@ -36,6 +36,19 @@ data class PortableMediaSource(
     val bytes: Long,
 )
 
+data class DownloadTaskRecord(
+    val id: String,
+    val title: String,
+    val quality: Int,
+)
+
+data class CompletedDownload(
+    val id: String,
+    val file: File,
+    val quality: Int,
+    val bytes: Long,
+)
+
 data class PortableSnapshot(
     val library: JSONObject,
     val management: JSONObject,
@@ -386,6 +399,96 @@ class LibraryRepository(context: Context) : Closeable {
 
     fun getDownloads(): JSObject = read { downloadsUnlocked() }
 
+    fun activeDownloadIds(): List<String> = read {
+        val ids = mutableListOf<String>()
+        query("SELECT id FROM downloads WHERE status IN ('queued','running') ORDER BY created,id") { c ->
+            ids.add(c.getString(0))
+        }
+        ids
+    }
+
+    fun markDownloadRunning(id: String): DownloadTaskRecord? = write {
+        val checkedId = checkedVideoId(id)
+        val row = downloadRow(checkedId) ?: return@write null
+        if (row.optString("status") !in listOf("queued", "running")) return@write null
+        writableDatabase().execSQL(
+            "UPDATE downloads SET status='running',error='' WHERE id=?",
+            arrayOf<Any?>(checkedId),
+        )
+        DownloadTaskRecord(checkedId, row.optString("title"), row.optInt("quality"))
+    }
+
+    fun downloadPartialFile(id: String): File {
+        val checkedId = checkedVideoId(id)
+        return File(downloadsDirectory, "$checkedId.mp4.part").also { file ->
+            require(file.canonicalFile.parentFile == downloadsDirectory.canonicalFile) {
+                "Invalid download path."
+            }
+        }
+    }
+
+    fun updateDownloadProgress(id: String, progress: Double, bytes: Long) = write {
+        val checkedId = checkedVideoId(id)
+        require(progress.isFinite() && progress in 0.0..100.0 && bytes >= 0) {
+            "Invalid download progress."
+        }
+        writableDatabase().execSQL(
+            "UPDATE downloads SET progress=?,bytes=? WHERE id=? AND status='running'",
+            arrayOf<Any?>(progress, bytes, checkedId),
+        )
+    }
+
+    fun completeDownload(id: String, partialFile: File, actualQuality: Int): CompletedDownload = write {
+        val checkedId = checkedVideoId(id)
+        require(actualQuality in 1..4320) { "Invalid downloaded video quality." }
+        val row = downloadRow(checkedId) ?: throw IllegalArgumentException("Download not found.")
+        require(row.optString("status") == "running") { "Download is no longer active." }
+        val part = partialFile.canonicalFile
+        require(part.parentFile == downloadsDirectory.canonicalFile && part == downloadPartialFile(checkedId).canonicalFile) {
+            "Invalid download path."
+        }
+        require(part.isFile && part.length() > 0) { "The downloaded file is empty." }
+        val bytes = part.length()
+        val filename = "$checkedId.mp4"
+        val destination = safeDownloadFile(filename) ?: throw IllegalArgumentException("Invalid download path.")
+        if (destination.exists() && !destination.delete()) throw IllegalStateException("Unable to replace the downloaded file.")
+        require(part.renameTo(destination)) { "Unable to save the downloaded file." }
+        try {
+            writableDatabase().execSQL(
+                "UPDATE downloads SET status='complete',progress=100,filename=?,bytes=?,quality=?,error='' WHERE id=? AND status='running'",
+                arrayOf<Any?>(filename, bytes, actualQuality, checkedId),
+            )
+        } catch (error: Throwable) {
+            destination.renameTo(part)
+            throw error
+        }
+        CompletedDownload(checkedId, destination, actualQuality, bytes)
+    }
+
+    fun completedDownload(id: String): CompletedDownload? = read {
+        val row = downloadRow(checkedVideoId(id)) ?: return@read null
+        if (row.optString("status") != "complete") return@read null
+        val file = safeDownloadFile(row.optString("filename")) ?: return@read null
+        if (!file.isFile || file.length() <= 0) return@read null
+        CompletedDownload(id, file, row.optInt("quality"), file.length())
+    }
+
+    fun failDownload(id: String, error: String, bytes: Long) = write {
+        val checkedId = checkedVideoId(id)
+        require(bytes >= 0) { "Invalid downloaded byte count." }
+        val message = error.replace(Regex("[\\r\\n\\u0000-\\u001f]"), " ").take(300)
+        writableDatabase().execSQL(
+            "UPDATE downloads SET status='failed',bytes=?,error=? WHERE id=? AND status='running'",
+            arrayOf<Any?>(bytes, message.ifBlank { "Download failed." }, checkedId),
+        )
+    }
+
+    fun requeueInterruptedDownloads() = write {
+        writableDatabase().execSQL(
+            "UPDATE downloads SET status='queued',error='interrupted' WHERE status='running'",
+        )
+    }
+
     fun mutateDownloads(command: JSONObject): JSObject = write {
         val action = text(command, "action", 30)
         val id = checkedVideoId(text(command, "id", 11))
@@ -399,6 +502,8 @@ class LibraryRepository(context: Context) : Closeable {
                 if (quality !in listOf(0, 360, 480, 720, 1080))
                     throw IllegalArgumentException("Invalid download quality.")
                 if (existing?.optString("status") != "complete") {
+                    if (existing != null && existing.optInt("quality") != quality)
+                        removePartialDownload(id)
                     writableDatabase().execSQL(
                         "INSERT INTO downloads(id,title,status,progress,filename,bytes,quality,created,error) VALUES (?,?, 'queued',0,NULL,0,?,?, '') ON CONFLICT(id) DO UPDATE SET title=excluded.title,status='queued',progress=0,filename=NULL,bytes=0,quality=excluded.quality,error=''",
                         arrayOf<Any?>(id, video?.title ?: existing?.optString("title"), quality, existing?.optLong("created") ?: System.currentTimeMillis()),
@@ -411,10 +516,12 @@ class LibraryRepository(context: Context) : Closeable {
                     "UPDATE downloads SET status='cancelled',error='cancelled' WHERE id=? AND status IN ('queued','running')",
                     arrayOf<Any?>(id),
                 )
+                removePartialDownload(id)
             }
             "remove" -> {
                 if (existing == null) throw IllegalArgumentException("Download not found.")
                 removeDownloadFiles(existing.optString("filename"))
+                removePartialDownload(id)
                 writableDatabase().delete("downloads", "id=?", arrayOf(id))
             }
             else -> throw IllegalArgumentException("Unknown download action.")
@@ -441,6 +548,7 @@ class LibraryRepository(context: Context) : Closeable {
                 for (index in 0 until ids.length()) {
                     val id = ids.getString(index)
                     downloadRow(id)?.let { removeDownloadFiles(it.optString("filename")) }
+                    removePartialDownload(id)
                     writableDatabase().delete("downloads", "id=?", arrayOf(id))
                 }
             }
@@ -1139,7 +1247,7 @@ class LibraryRepository(context: Context) : Closeable {
             .put("playbackMode", mode.takeIf { it == "compatible" || it == "hardware" } ?: "hardware")
             .put("activePlaybackMode", mode.takeIf { it == "compatible" || it == "hardware" } ?: "hardware")
             .put("playbackQuality", quality)
-            .put("playerBackend", pref("playerBackend", "youtube").takeIf { it == "youtube" || it == "custom" } ?: "youtube")
+            .put("playerBackend", pref("playerBackend", "custom").takeIf { it == "youtube" || it == "custom" } ?: "custom")
             .put("theme", pref("theme", "dark").takeIf { it == "dark" || it == "light" || it == "system" } ?: "dark")
             .put("textScale", scale)
             .put("highContrast", pref("highContrast", "false") == "true")
@@ -1345,6 +1453,11 @@ class LibraryRepository(context: Context) : Closeable {
     private fun removeDownloadFiles(filename: String?) {
         val file = safeDownloadFile(filename) ?: return
         if (file.exists() && !file.delete()) throw IllegalStateException("Unable to remove downloaded file.")
+    }
+
+    private fun removePartialDownload(id: String) {
+        val file = downloadPartialFile(id)
+        if (file.exists() && !file.delete()) throw IllegalStateException("Unable to remove the partial download.")
     }
 
     private fun safeDownloadFile(filename: String?): File? {

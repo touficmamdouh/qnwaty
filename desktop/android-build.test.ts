@@ -41,6 +41,67 @@ test("Android registers the native Qanaaty Capacitor plugin", async () => {
   assert.match(activity, /registerPlugin\(LibraryPlugin\.class\)/);
 });
 
+test("launch splash presents Qanaaty's slogan and LightWeb2 lighthouse credit", async () => {
+  const html = await readFile(new URL("./index.html", import.meta.url), "utf8");
+  const lighthouse = await readFile(
+    new URL("../public/lightweb2-lighthouse.svg", import.meta.url),
+    "utf8",
+  );
+
+  assert.match(html, /id=["']startup-splash["']/);
+  assert.match(html, /مساحة للمشاهدة، بترتيبك أنت\./);
+  assert.match(html, /قنواتي أحد مشاريع/);
+  assert.match(html, /LightWeb2/);
+  assert.match(html, /alt=["']شعار الفنار["']/);
+  assert.match(lighthouse, /<svg[\s>]/);
+});
+
+test("Android launch uses the Qanaaty app mark and branded native splash", async () => {
+  const activity = await readFile(
+    new URL("../android/app/src/main/java/com/touficmamdouh/qanaaty/MainActivity.java", import.meta.url),
+    "utf8",
+  );
+  const styles = await readFile(
+    new URL("../android/app/src/main/res/values/styles.xml", import.meta.url),
+    "utf8",
+  );
+  const icon = await readFile(
+    new URL("../android/app/src/main/res/drawable-v24/ic_launcher_foreground.xml", import.meta.url),
+    "utf8",
+  );
+  const background = await readFile(
+    new URL("../android/app/src/main/res/values/ic_launcher_background.xml", import.meta.url),
+    "utf8",
+  );
+
+  assert.match(activity, /SplashScreen\.installSplashScreen\(this\)/);
+  assert.match(styles, /windowSplashScreenAnimatedIcon/);
+  assert.match(styles, /windowSplashScreenBackground/);
+  assert.match(styles, /postSplashScreenTheme/);
+  assert.match(icon, /#E34B55/i);
+  assert.match(icon, /#FFFFFF/i);
+  assert.match(background, /#1B1E25/i);
+});
+
+test("Android APK release version follows the desktop release and is included in GitHub assets", async () => {
+  const version = JSON.parse(
+    await readFile(new URL("./version.json", import.meta.url), "utf8"),
+  ).version;
+  const gradle = await readFile(
+    new URL("../android/app/build.gradle", import.meta.url),
+    "utf8",
+  );
+  const workflow = await readFile(
+    new URL("../.github/workflows/desktop-release.yml", import.meta.url),
+    "utf8",
+  );
+
+  assert.match(gradle, new RegExp(`versionName\\s+"${version}"`));
+  assert.match(workflow, /assembleDebug/);
+  assert.match(workflow, /Qanaaty-\$\{APP_VERSION\}-android\.apk/);
+  assert.match(workflow, /android-release\/\*/);
+});
+
 test("Android build scripts are available without changing desktop commands", async () => {
   const packageJson = JSON.parse(
     await readFile(new URL("../package.json", import.meta.url), "utf8"),

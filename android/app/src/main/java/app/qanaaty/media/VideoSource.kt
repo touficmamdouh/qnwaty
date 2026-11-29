@@ -9,6 +9,7 @@ data class ResolvedSource(
     val mimeType: String,
     val headers: Map<String, String>,
     val expiresAtMillis: Long?,
+    val offline: Boolean = false,
 )
 
 fun interface VideoSourceExtractor {

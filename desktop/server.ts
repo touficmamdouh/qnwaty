@@ -303,7 +303,7 @@ export async function createDesktopServer(options: ServerOptions) {
           activePlaybackMode,
           playbackQuality: savedPlaybackQuality(pref("playbackQuality")),
           playerBackend:
-            pref("playerBackend") === "custom" ? "custom" : "youtube",
+            pref("playerBackend") === "youtube" ? "youtube" : "custom",
           theme: readThemePreference(store.sql),
           ...readAccessibilityPreferences(store.sql),
         });

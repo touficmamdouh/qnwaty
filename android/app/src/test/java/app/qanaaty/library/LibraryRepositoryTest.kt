@@ -177,7 +177,10 @@ class LibraryRepositoryTest {
         repository.saveVideo(video(videoId, "Playable", null))
         val defaults = repository.getPreferences()
         assertEquals("ar", defaults.getString("language"))
-        assertEquals("youtube", defaults.getString("playerBackend"))
+        assertEquals("custom", defaults.getString("playerBackend"))
+
+        repository.patchPreferences(command("playerBackend" to "youtube"))
+        assertEquals("youtube", repository.getPreferences().getString("playerBackend"))
         assertEquals("dark", defaults.getString("theme"))
 
         repository.patchPreferences(
@@ -370,6 +373,72 @@ class LibraryRepositoryTest {
         assertEquals(2, state.getJSONArray("videos").length())
         assertEquals(2, state.getJSONArray("entries").length())
         assertEquals(2, entryOrder(state, playlist).split(',').toSet().size)
+    }
+
+    @Test
+    fun downloadStateProgressAndCompletedMediaSurviveRepositoryReopen() {
+        val id = "dQw4w9WgXcQ"
+        repository.saveVideo(video(id, "Download me", null))
+        repository.mutateDownloads(command("action" to "add", "id" to id, "quality" to 360))
+
+        val task = repository.markDownloadRunning(id)!!
+        assertEquals("Download me", task.title)
+        assertEquals(360, task.quality)
+        val partial = repository.downloadPartialFile(id)
+        partial.writeBytes(ByteArray(32) { it.toByte() })
+        repository.updateDownloadProgress(id, progress = 37.5, bytes = partial.length())
+        assertEquals(37.5, repository.getDownloads().getJSONArray("downloads")
+            .getJSONObject(0).getDouble("progress"), 0.01)
+
+        repository.completeDownload(id, partial, actualQuality = 360)
+        val completed = repository.completedDownload(id)!!
+        assertEquals(360, completed.quality)
+        assertEquals(32L, completed.file.length())
+        assertFalse(partial.exists())
+
+        repository.close()
+        repository = LibraryRepository(context)
+        assertEquals("complete", repository.getDownloads().getJSONArray("downloads")
+            .getJSONObject(0).getString("status"))
+        assertEquals(completed.file.name, repository.completedDownload(id)!!.file.name)
+    }
+
+    @Test
+    fun cancellingAndRemovingDownloadsCleanPrivatePartialFiles() {
+        val id = "M7lc1UVf-VE"
+        repository.saveVideo(video(id, "Cancel me", null))
+        repository.mutateDownloads(command("action" to "add", "id" to id, "quality" to 360))
+        val partial = repository.downloadPartialFile(id)
+        partial.writeBytes(ByteArray(8))
+
+        repository.mutateDownloads(command("action" to "cancel", "id" to id))
+        assertFalse(partial.exists())
+
+        repository.mutateDownloads(command("action" to "add", "id" to id, "quality" to 360))
+        partial.writeBytes(ByteArray(8))
+        repository.mutateDownloads(command("action" to "remove", "id" to id))
+        assertFalse(partial.exists())
+        assertEquals(0, repository.getDownloads().getJSONArray("downloads").length())
+    }
+
+    @Test
+    fun interruptedDownloadsReturnToQueueAndKeepPartialMediaForResume() {
+        val id = "M7lc1UVf-VE"
+        repository.saveVideo(video(id, "Resume me", null))
+        repository.mutateDownloads(command("action" to "add", "id" to id, "quality" to 720))
+        repository.markDownloadRunning(id)
+        val partial = repository.downloadPartialFile(id)
+        partial.writeBytes(ByteArray(32) { it.toByte() })
+        repository.updateDownloadProgress(id, progress = 18.0, bytes = partial.length())
+
+        repository.requeueInterruptedDownloads()
+
+        val download = repository.getDownloads().getJSONArray("downloads").getJSONObject(0)
+        assertEquals("queued", download.getString("status"))
+        assertEquals("interrupted", download.getString("error"))
+        assertTrue(partial.isFile)
+        assertEquals(32L, partial.length())
+        assertEquals(listOf(id), repository.activeDownloadIds())
     }
 
     private fun video(

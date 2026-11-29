@@ -6,7 +6,7 @@ export const en = {
   customPlayer: "Qanaaty player",
   playerSettings: "Player settings",
   playerBackendHelp:
-    "YouTube is the default online player. Choose Qanaaty for independent playback. Downloaded videos always use the local player. Changes apply to the next video you open.",
+    "Qanaaty is the default online player. Choose YouTube in Settings if you prefer its embedded player. Downloaded videos always use the local player. Changes apply to the next video you open.",
   youtubePlayerHelp:
     "Change quality, speed and captions using YouTube’s controls. The saved default viewing quality applies only to the Qanaaty player. If embedding is unavailable, use Open on YouTube.",
   defaultPlaybackQuality: "Qanaaty viewing quality (maximum)",
@@ -119,6 +119,7 @@ export const en = {
   youtubePlaylistHelp:
     "Paste a public or unlisted playlist link. Private playlists are not supported.",
   fetchingPlaylist: "Reading playlist videos…",
+  fetchingChannel: "Fetching the channel’s latest videos…",
   playlistImportResult:
     "Imported {count} videos; skipped {skipped} Shorts or unavailable entries.",
   rename: "Rename",
@@ -284,7 +285,7 @@ export const ar: Record<Key, string> = {
   customPlayer: "مشغل قنواتي الخاص",
   playerSettings: "إعدادات المشغل",
   playerBackendHelp:
-    "YouTube هو المشغل الافتراضي للإنترنت. اختر قنواتي للتشغيل المستقل. الفيديوهات المنزّلة تُفتح دائمًا بالمشغل المحلي. يُطبّق التغيير على الفيديو التالي الذي تفتحه.",
+    "مشغل قنواتي هو الافتراضي لفيديوهات الإنترنت. اختر YouTube من الإعدادات لو تفضّل مشغله المضمّن. الفيديوهات المنزّلة تُفتح دائمًا بالمشغل المحلي. يُطبّق التغيير على الفيديو التالي الذي تفتحه.",
   youtubePlayerHelp:
     "غيّر الجودة والسرعة والترجمة من أدوات YouTube. إعداد جودة المشاهدة الافتراضية يخص مشغل قنواتي فقط. لو التضمين غير متاح، استخدم فتح على YouTube.",
   defaultPlaybackQuality: "جودة مشغل قنواتي الافتراضية (حد أقصى)",
@@ -396,6 +397,7 @@ export const ar: Record<Key, string> = {
   youtubePlaylistHelp:
     "ألصق رابط قائمة عامة أو غير مدرجة. القوائم الخاصة غير مدعومة.",
   fetchingPlaylist: "جاري قراءة فيديوهات القائمة…",
+  fetchingChannel: "جارٍ جلب أحدث فيديوهات القناة…",
   playlistImportResult:
     "تم استيراد {count} فيديو، وتخطي {skipped} شورت أو فيديو غير متاح.",
   rename: "إعادة تسمية",

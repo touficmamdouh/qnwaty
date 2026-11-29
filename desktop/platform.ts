@@ -1,4 +1,5 @@
 import { Capacitor, registerPlugin } from "@capacitor/core";
+import type { PluginListenerHandle } from "@capacitor/core";
 import type { AccessibilityPreferences } from "./accessibility.ts";
 import type { ManagementState } from "./management-types.ts";
 import type { PlaybackMode } from "./playback.ts";
@@ -43,6 +44,29 @@ export type ResolvedVideo = {
   compatible?: boolean;
   headers?: Record<string, string>;
   expiresAt?: number | null;
+  ext?: string;
+  vcodec?: string;
+  acodec?: string;
+};
+export type NativePlaybackSnapshot = {
+  id: string | null;
+  title: string | null;
+  position: number;
+  duration: number;
+  bufferedPosition: number;
+  isPlaying: boolean;
+  playbackState: number;
+  height: number | null;
+  speed: number;
+  offline: boolean;
+  error: string | null;
+};
+export type NativePlayerBounds = {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  visible: boolean;
 };
 export type LibraryCommand = Record<string, unknown>;
 export type DownloadCommand = Record<string, unknown>;
@@ -85,6 +109,32 @@ export type NativeLibraryPlugin = {
   pickTakeoutCsv(): Promise<TakeoutCsvResult>;
 };
 
+export type NativeMediaPlugin = {
+  playVideo(options: {
+    id: string;
+    title: string;
+    source: ResolvedVideo;
+    quality: number;
+    startPosition: number;
+    speed: number;
+    playWhenReady: boolean;
+  }): Promise<{ ok: boolean }>;
+  pause(): Promise<{ ok: boolean }>;
+  seekTo(options: { position: number }): Promise<{ ok: boolean }>;
+  setSpeed(options: { speed: number }): Promise<{ ok: boolean }>;
+  setPresentation(options: { mode: "expanded" | "mini" | "hidden" }): Promise<{ ok: boolean }>;
+  setPlayerBounds(options: NativePlayerBounds): Promise<{ ok: boolean }>;
+  getPlaybackState(): Promise<NativePlaybackSnapshot>;
+  attachPlayerView(): Promise<{ attached: boolean }>;
+  stop(): Promise<{ ok: boolean }>;
+  enterPictureInPicture(): Promise<{ entered: boolean }>;
+  supportsPictureInPicture(): Promise<{ supported: boolean }>;
+  addListener(
+    eventName: "playbackState",
+    listener: (snapshot: NativePlaybackSnapshot) => void,
+  ): Promise<PluginListenerHandle>;
+};
+
 export type PlatformGateway = {
   isAndroid: boolean;
   loadLibrary(): Promise<LibraryResult>;
@@ -108,11 +158,24 @@ export type PlatformGateway = {
   importPortableFromPicker(): Promise<boolean>;
   pickTakeoutCsv(): Promise<Omit<TakeoutCsvResult, "cancelled"> | null>;
   exportPortable(includeMedia: boolean): Promise<Blob | string | null>;
+  playNativeVideo(input: Parameters<NativeMediaPlugin["playVideo"]>[0]): Promise<void>;
+  pauseNativePlayback(): Promise<void>;
+  seekNativePlayback(position: number): Promise<void>;
+  setNativePlaybackSpeed(speed: number): Promise<void>;
+  setNativePresentation(mode: "expanded" | "mini" | "hidden"): Promise<void>;
+  setNativePlayerBounds(bounds: NativePlayerBounds): Promise<void>;
+  getNativePlaybackState(): Promise<NativePlaybackSnapshot | null>;
+  attachNativePlayerView(): Promise<boolean>;
+  stopNativePlayback(): Promise<void>;
+  enterNativePictureInPicture(): Promise<boolean>;
+  nativePictureInPictureSupported(): Promise<boolean>;
+  addNativePlaybackListener(listener: (snapshot: NativePlaybackSnapshot) => void): Promise<() => void>;
 };
 
 type GatewayOptions = {
   platform: "desktop" | "android";
   native?: Partial<NativeLibraryPlugin>;
+  media?: Partial<NativeMediaPlugin>;
   fetch?: typeof globalThis.fetch;
   getLanguage?: () => string;
 };
@@ -167,6 +230,19 @@ export function createPlatformGateway(options: GatewayOptions): PlatformGateway 
       throw new Error("Android native library service is unavailable.");
     try {
       return await (implementation as (...input: Parameters<NativeLibraryPlugin[K]>) => ReturnType<NativeLibraryPlugin[K]>)(...args);
+    } catch (error) {
+      throw new Error(errorMessage(error));
+    }
+  };
+  const invokeMedia = async <K extends keyof NativeMediaPlugin>(
+    method: K,
+    ...args: Parameters<NativeMediaPlugin[K]>
+  ): Promise<Awaited<ReturnType<NativeMediaPlugin[K]>>> => {
+    const implementation = options.media?.[method];
+    if (typeof implementation !== "function")
+      throw new Error("Android media service is unavailable.");
+    try {
+      return await (implementation as (...input: Parameters<NativeMediaPlugin[K]>) => ReturnType<NativeMediaPlugin[K]>)(...args);
     } catch (error) {
       throw new Error(errorMessage(error));
     }
@@ -247,12 +323,56 @@ export function createPlatformGateway(options: GatewayOptions): PlatformGateway 
       if (!response.ok) throw new Error("Could not export the library archive.");
       return response.blob();
     },
+    playNativeVideo: async (input) => {
+      if (options.platform === "android") await invokeMedia("playVideo", input);
+    },
+    pauseNativePlayback: async () => {
+      if (options.platform === "android") await invokeMedia("pause");
+    },
+    seekNativePlayback: async (position) => {
+      if (options.platform === "android") await invokeMedia("seekTo", { position });
+    },
+    setNativePlaybackSpeed: async (speed) => {
+      if (options.platform === "android") await invokeMedia("setSpeed", { speed });
+    },
+    setNativePresentation: async (mode) => {
+      if (options.platform === "android") await invokeMedia("setPresentation", { mode });
+    },
+    setNativePlayerBounds: async (bounds) => {
+      if (options.platform === "android") await invokeMedia("setPlayerBounds", bounds);
+    },
+    getNativePlaybackState: async () => {
+      if (options.platform !== "android") return null;
+      return invokeMedia("getPlaybackState");
+    },
+    attachNativePlayerView: async () => {
+      if (options.platform !== "android") return false;
+      return (await invokeMedia("attachPlayerView")).attached;
+    },
+    stopNativePlayback: async () => {
+      if (options.platform === "android") await invokeMedia("stop");
+    },
+    enterNativePictureInPicture: async () => {
+      if (options.platform !== "android") return false;
+      return (await invokeMedia("enterPictureInPicture")).entered;
+    },
+    nativePictureInPictureSupported: async () => {
+      if (options.platform !== "android") return false;
+      return (await invokeMedia("supportsPictureInPicture")).supported;
+    },
+    addNativePlaybackListener: async (listener) => {
+      if (options.platform !== "android") return () => {};
+      const handle = await invokeMedia("addListener", "playbackState", listener);
+      return () => void handle.remove();
+    },
   };
 }
 
 const nativePlugin = registerPlugin<NativeLibraryPlugin>("QanaatyLibrary");
+const nativeMediaPlugin = registerPlugin<NativeMediaPlugin>("QanaatyMedia");
 export const platformGateway = createPlatformGateway({
   platform: Capacitor.isNativePlatform() ? "android" : "desktop",
   native: nativePlugin,
+  media: nativeMediaPlugin,
   getLanguage: () => document.documentElement.lang,
 });

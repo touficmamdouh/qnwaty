@@ -1,4 +1,66 @@
 @import "tailwindcss";
+#startup-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: var(--page);
+  color: var(--text);
+  transition: opacity 180ms ease, visibility 180ms ease;
+}
+#startup-splash.is-hidden {
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+.startup-splash__content {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  max-width: min(100%, 360px);
+  text-align: center;
+}
+.startup-splash__mark {
+  width: 88px;
+  height: 88px;
+  margin-bottom: 8px;
+}
+.startup-splash__name {
+  font-size: 1.75rem;
+  line-height: 1.25;
+}
+.startup-splash__slogan {
+  margin: 0;
+  color: var(--muted);
+}
+.startup-splash__credit {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 20px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.startup-splash__credit img {
+  width: 24px;
+  height: 24px;
+}
+.startup-splash__credit strong {
+  color: var(--text);
+}
+html[lang="ar"] [data-splash-en],
+html[lang="en"] [data-splash-ar] {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  #startup-splash {
+    transition: none;
+  }
+}
 :root {
   font-family: "Readex Pro", Tahoma, Arial, sans-serif;
   font-size: 16px;
@@ -289,6 +351,7 @@ progress {
 .desktop-app {
   display: flex;
   min-height: 100dvh;
+  padding-block: env(safe-area-inset-top) env(safe-area-inset-bottom);
 }
 .sidebar {
   width: 250px;
@@ -300,8 +363,8 @@ progress {
   flex-direction: column;
   gap: 26px;
   position: sticky;
-  top: 0;
-  height: 100dvh;
+  top: env(safe-area-inset-top);
+  height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   overflow: auto;
 }
 .brand {
@@ -977,7 +1040,24 @@ dialog::backdrop {
   border: 1px solid var(--border);
   border-radius: 8px;
 }
+.dialog-operation-progress {
+  display: grid;
+  gap: 7px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-raised);
+}
+.dialog-operation-progress p {
+  margin: 0;
+  color: var(--muted);
+}
 .playlist-import-progress progress {
+  width: 100%;
+  height: 6px;
+  accent-color: var(--action);
+}
+.dialog-operation-progress progress {
   width: 100%;
   height: 6px;
   accent-color: var(--action);
@@ -1018,8 +1098,8 @@ dialog::backdrop {
 .floating-player {
   position: fixed;
   z-index: 30;
-  inset-inline-end: 18px;
-  inset-block-end: 18px;
+  inset-inline-end: calc(18px + env(safe-area-inset-right));
+  inset-block-end: calc(18px + env(safe-area-inset-bottom));
   width: min(390px, calc(100vw - 32px));
   max-height: calc(100dvh - 36px);
   overflow: auto;
@@ -1104,6 +1184,9 @@ dialog::backdrop {
   min-height: 160px;
   max-height: 200px;
 }
+.floating-player.is-minimized .native-player-surface {
+  min-height: 160px;
+}
 .floating-player.is-minimized .player-area iframe {
   height: 200px;
   min-height: 200px;
@@ -1115,6 +1198,16 @@ dialog::backdrop {
   display: flex;
   flex-direction: column;
   min-height: 0;
+}
+.player-area.native-player-area {
+  display: block;
+}
+.native-player-surface {
+  display: block;
+  width: 100%;
+  min-height: 100px;
+  aspect-ratio: 16 / 9;
+  background: #08090b;
 }
 .player-area video {
   display: block;
@@ -1329,8 +1422,8 @@ dialog::backdrop {
     min-width: 0;
   }
   .floating-player {
-    inset-inline-end: 12px;
-    inset-block-end: 12px;
+    inset-inline-end: calc(12px + env(safe-area-inset-right));
+    inset-block-end: calc(12px + env(safe-area-inset-bottom));
     width: min(390px, calc(100vw - 24px));
     max-height: calc(100dvh - 24px);
   }
@@ -1360,6 +1453,16 @@ dialog::backdrop {
   footer {
     padding: 18px;
     font-size: 11px;
+  }
+}
+
+@media (pointer: coarse) {
+  .floating-player-heading button,
+  .player-toolbar button,
+  .playback-options button,
+  .playback-options select {
+    min-width: 44px;
+    min-height: 44px;
   }
 }
 

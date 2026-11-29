@@ -1,4 +1,4 @@
-name: Desktop release
+name: Qanaaty release
 on:
   push:
     tags: ["v*"]
@@ -94,8 +94,57 @@ jobs:
           if-no-files-found: error
           retention-days: 14
           compression-level: 0
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.13.0"
+          package-manager-cache: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+          cache-dependency-path: android/*.gradle*
+      - name: Read and verify application version
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(python3 -c 'import json; print(json.load(open("desktop/version.json"))["version"])')"
+          test "${GITHUB_REF_NAME#v}" = "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - run: npm ci
+      - run: npm run android:sync
+      - name: Build installable Android APK
+        run: ./android/gradlew -p android assembleDebug testDebugUnitTest --no-daemon
+      - name: Stage APK and checksum
+        shell: bash
+        env:
+          APP_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p android-release
+          apk="Qanaaty-${APP_VERSION}-android.apk"
+          cp android/app/build/outputs/apk/debug/app-debug.apk "android-release/$apk"
+          cd android-release
+          sha256sum "$apk" > "$apk.sha256"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: qanaaty-android-${{ steps.version.outputs.version }}
+          path: android-release/*
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
   publish:
-    needs: [linux, windows]
+    needs: [linux, windows, android]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -112,6 +161,10 @@ jobs:
         with:
           name: qanaaty-windows-${{ needs.windows.outputs.version }}
           path: windows-release
+      - uses: actions/download-artifact@v8
+        with:
+          name: qanaaty-android-${{ needs.android.outputs.version }}
+          path: android-release
       - name: Verify release assets and publish
         env:
           GH_TOKEN: ${{ github.token }}
@@ -124,7 +177,8 @@ jobs:
           test "$RELEASE_TAG" = "v$APP_VERSION"
           (cd linux-release && sha256sum --check ./*.sha256)
           (cd windows-release && sha256sum --check ./*.sha256)
-          gh release create "$RELEASE_TAG" linux-release/* windows-release/* \
+          (cd android-release && sha256sum --check ./*.sha256)
+          gh release create "$RELEASE_TAG" linux-release/* windows-release/* android-release/* \
             --title "Qanaaty $APP_VERSION" \
             --notes-file "desktop/RELEASE-$APP_VERSION.md" \
             --latest

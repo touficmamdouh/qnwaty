@@ -9,6 +9,7 @@ import app.qanaaty.files.ArchivePlugin
 import app.qanaaty.files.ImportFilePlugin
 import app.qanaaty.library.LibraryRepository
 import app.qanaaty.media.VideoSource
+import app.qanaaty.download.DownloadService
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
@@ -32,6 +33,19 @@ class LibraryPlugin : Plugin() {
 
     private fun catalog(): CatalogService = catalogService ?: synchronized(catalogLock) {
         catalogService ?: CatalogService(repository(), ChaquopyCatalogExtractor(context)).also { catalogService = it }
+    }
+
+    override fun load() {
+        super.load()
+        executor.execute {
+            try {
+                repository().requeueInterruptedDownloads()
+                val ids = repository().activeDownloadIds()
+                if (ids.isNotEmpty()) DownloadService.enqueue(context, ids)
+            } catch (_: Exception) {
+                // Keep library startup available if a prior download row is damaged.
+            }
+        }
     }
 
     private fun dispatch(call: PluginCall, operation: () -> Any?) {
@@ -109,31 +123,52 @@ class LibraryPlugin : Plugin() {
     fun resolveVideo(call: PluginCall) = dispatch(call) {
         val videoId = call.getString("id") ?: ""
         val quality = call.getInt("quality", 0) ?: 0
+        repository().completedDownload(videoId)?.let { local ->
+            return@dispatch JSObject()
+                .put("src", local.file.toURI().toString())
+                .put("height", local.quality)
+                .put("offline", true)
+                .put("compatible", true)
+                .put("ext", "mp4")
+                .put("vcodec", "avc1")
+                .put("acodec", "mp4a")
+                .put("headers", JSONObject())
+                .put("expiresAt", JSONObject.NULL)
+        }
         val source = VideoSource(ChaquopyVideoSourceExtractor(context)).resolve(videoId, quality)
         JSObject()
             .put("src", source.uri)
             .put("height", source.height)
             .put("offline", false)
             .put("compatible", true)
+            .put("ext", "mp4")
+            .put("vcodec", "avc1")
+            .put("acodec", "mp4a")
             .put("headers", JSONObject(source.headers))
             .put("expiresAt", source.expiresAtMillis ?: JSONObject.NULL)
     }
 
     @PluginMethod
     fun startDownload(call: PluginCall) = dispatch(call) {
+        val id = call.getString("id") ?: throw IllegalArgumentException("Invalid video ID.")
         val command = com.getcapacitor.JSObject()
             .put("action", "add")
-            .put("id", call.getString("id"))
+            .put("id", id)
             .put("quality", call.getInt("quality", 360))
-        repository().mutateDownloads(command)
+        val result = repository().mutateDownloads(command)
+        DownloadService.enqueue(context, listOf(id))
+        result
     }
 
     @PluginMethod
     fun cancelDownload(call: PluginCall) = dispatch(call) {
+        val id = call.getString("id") ?: throw IllegalArgumentException("Invalid video ID.")
         val command = com.getcapacitor.JSObject()
             .put("action", "cancel")
-            .put("id", call.getString("id"))
-        repository().mutateDownloads(command)
+            .put("id", id)
+        val result = repository().mutateDownloads(command)
+        DownloadService.cancel(context, id)
+        result
     }
 
     @PluginMethod

@@ -253,6 +253,15 @@ details > p {
 .linux-download {
   margin-block-start: 20px;
 }
+.android-download {
+  margin-block-start: 20px;
+}
+.platform-note {
+  margin-block-start: 6px;
+  color: var(--muted);
+  font-size: 0.72rem;
+  line-height: 1.6;
+}
 .free {
   font-size: 0.78rem;
   margin-block-start: 22px;
@@ -484,6 +493,14 @@ footer {
   font-size: 0.7rem;
   color: var(--muted);
   padding-block-start: 20px;
+}
+.brand-attribution {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.brand-attribution img {
+  flex: 0 0 auto;
 }
 :lang(en) h1 {
   font-size: clamp(2.3rem, 1.3rem + 3vw, 4.2rem);

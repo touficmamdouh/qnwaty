@@ -2,12 +2,29 @@
 <html lang="ar" dir="rtl" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="dark light" />
     <title>قنواتي · Qanaaty</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <script src="/theme-bootstrap.js"></script>
   </head>
   <body>
+    <div id="startup-splash" class="startup-splash" role="status" aria-live="polite">
+      <div class="startup-splash__content">
+        <img class="startup-splash__mark" src="/favicon.svg" alt="شعار قنواتي" />
+        <strong class="startup-splash__name">قنواتي</strong>
+        <p class="startup-splash__slogan">
+          <span data-splash-ar>مساحة للمشاهدة، بترتيبك أنت.</span>
+          <span data-splash-en>Room for watching, arranged your way.</span>
+        </p>
+        <div class="startup-splash__credit">
+          <img src="/lightweb2-lighthouse.svg" alt="شعار الفنار" />
+          <span data-splash-ar>قنواتي أحد مشاريع</span>
+          <span data-splash-en>Qanaaty, a project by</span>
+          <strong>LightWeb2</strong>
+        </div>
+      </div>
+    </div>
     <div id="root"></div>
     <script type="module" src="/client.tsx"></script>
   </body>

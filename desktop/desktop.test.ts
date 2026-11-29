@@ -432,7 +432,14 @@ test("local service rejects unauthenticated/foreign-origin access and serves sav
     assert.equal(playbackPreference.status, 200);
     const playbackData = await playbackPreference.json();
     assert.equal(playbackData.playbackMode, "compatible");
-    assert.equal(playbackData.playerBackend, "youtube");
+    assert.equal(playbackData.playerBackend, "custom");
+    const youtubeBackend = await fetch(base + "/api/preferences", {
+      method: "POST",
+      headers: { cookie, origin: base, "content-type": "application/json" },
+      body: JSON.stringify({ playerBackend: "youtube" }),
+    });
+    assert.equal(youtubeBackend.status, 200);
+    assert.equal((await youtubeBackend.json()).playerBackend, "youtube");
     const backendPreference = await fetch(base + "/api/preferences", {
       method: "POST",
       headers: { cookie, origin: base, "content-type": "application/json" },

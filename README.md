@@ -1,6 +1,6 @@
 # قنواتي / Qanaaty
 
-تطبيق محلي لتنظيم قنوات YouTube وفيديوهاتها، مع مشغل مستقل وتنزيل اختياري. نسخة لينكس بصيغة **AppImage**، وويندوز بمثبّت ونسخة ZIP محمولة. البيانات محفوظة على جهاز المستخدم دون حساب.
+**مساحة للمشاهدة، بترتيبك أنت.** قنواتي أحد مشاريع **LightWeb2**: تطبيق محلي لتنظيم قنوات YouTube وفيديوهاتها، مع مشغل قنواتي المستقل وتنزيل اختياري. نسخة لينكس بصيغة **AppImage**، وويندوز بمثبّت ونسخة ZIP محمولة، وأندرويد بملف APK. البيانات محفوظة على جهاز المستخدم دون حساب.
 
 [صفحة البرنامج والتحميل / Website and download](https://touficmamdouh.github.io/qnwaty/) · [English](https://touficmamdouh.github.io/qnwaty/en/)
 
@@ -12,7 +12,7 @@
 
 التشغيل والاستخدام: [desktop/README.md](desktop/README.md). بناء الإصدار من المصدر: [desktop/BUILD.md](desktop/BUILD.md).
 
-ويندوز 10/11 بمعمارية x64: [المثبّت](https://github.com/touficmamdouh/qnwaty/releases/download/v0.2.5/Qanaaty-0.2.5-windows-x64-setup.exe) · [النسخة المحمولة ZIP](https://github.com/touficmamdouh/qnwaty/releases/download/v0.2.5/Qanaaty-0.2.5-windows-x64-portable.zip) · لينكس x86_64: [AppImage](https://github.com/touficmamdouh/qnwaty/releases/download/v0.2.5/Qanaaty-0.2.5-x86_64.AppImage). [تفاصيل الإصدار والبصمات](https://github.com/touficmamdouh/qnwaty/releases/tag/v0.2.5). ملفات ويندوز غير موقعة رقميًا.
+ويندوز 10/11 بمعمارية x64: [المثبّت](https://github.com/touficmamdouh/qnwaty/releases/download/v0.2.7/Qanaaty-0.2.7-windows-x64-setup.exe) · [النسخة المحمولة ZIP](https://github.com/touficmamdouh/qnwaty/releases/download/v0.2.7/Qanaaty-0.2.7-windows-x64-portable.zip) · لينكس x86_64: [AppImage](https://github.com/touficmamdouh/qnwaty/releases/download/v0.2.7/Qanaaty-0.2.7-x86_64.AppImage) · أندرويد 8.0 فأحدث: [APK للتثبيت المباشر](https://github.com/touficmamdouh/qnwaty/releases/download/v0.2.7/Qanaaty-0.2.7-android.apk). APK موقّع بمفتاح تصحيح للتثبيت والاختبار، وغير موقّع للنشر على Google Play أو F-Droid. [تفاصيل الإصدار والبصمات](https://github.com/touficmamdouh/qnwaty/releases/tag/v0.2.7). ملفات ويندوز غير موقعة رقميًا.
 
 ```sh
 npm run install:ci

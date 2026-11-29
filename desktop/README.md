@@ -7,14 +7,14 @@ An independent local video library with Arabic and English interfaces, channel g
 Target: Linux Mint 22 / Ubuntu 24.04, x86_64. The desktop environment, glibc 2.39+, graphics/audio drivers and CA certificates come from the host. Electron 45.5.0, SQLite, yt-dlp, Deno, FFmpeg and Readex Pro are bundled.
 
 ```sh
-chmod +x Qanaaty-0.2.6-x86_64.AppImage
-./Qanaaty-0.2.6-x86_64.AppImage
+chmod +x Qanaaty-0.2.7-x86_64.AppImage
+./Qanaaty-0.2.7-x86_64.AppImage
 ```
 
 If FUSE is unavailable:
 
 ```sh
-./Qanaaty-0.2.6-x86_64.AppImage --appimage-extract-and-run
+./Qanaaty-0.2.7-x86_64.AppImage --appimage-extract-and-run
 ```
 
 Use the Language selector to switch between العربية and English. Data is normally under Electron's userData directory (`~/.config/Qanaaty/library` on this Linux target), separate from the application file. Keep that directory backed up. Removing or replacing the AppImage does not erase the library.
@@ -50,7 +50,7 @@ The bundled extractor may need updates when YouTube changes. Restricted or unava
 ## Verification and source
 
 ```sh
-./Qanaaty-0.2.6-x86_64.AppImage --appimage-extract-and-run --self-test
+./Qanaaty-0.2.7-x86_64.AppImage --appimage-extract-and-run --self-test
 npm run desktop:prepare
 npm run desktop:check
 npm run desktop:test
@@ -73,6 +73,6 @@ Default viewing quality is saved in Settings independently of download quality. 
 
 ## Player selection
 
-YouTube is the default online player. In Settings → Player settings, choose **Qanaaty player** for independent playback. The next video you open uses that choice. Downloaded videos always use the local player. YouTube manages its own quality, speed and captions; the saved viewing-quality maximum applies only to Qanaaty’s independent player. The local streaming proxy follows up to three HTTPS redirects within Google’s video CDN, preserving byte ranges for seeking, and rejects redirects to other hosts.
+The independent **Qanaaty player** is the default for online videos. In Settings → Player settings, choose YouTube if you prefer its embedded player. The next video you open uses that choice. Downloaded videos always use the local player. YouTube manages its own quality, speed and captions; the saved viewing-quality maximum applies only to Qanaaty’s player. The local streaming proxy follows up to three HTTPS redirects within Google’s video CDN, preserving byte ranges for seeking, and rejects redirects to other hosts.
 
-مشغل YouTube هو الافتراضي للإنترنت. من الإعدادات ← إعدادات المشغل اختر مشغل قنواتي الخاص للتشغيل المستقل. التغيير يُطبّق على الفيديو التالي. الفيديوهات المنزّلة تعمل محليًا دائمًا. جودة YouTube تُضبط من أدواته؛ إعداد الجودة المحفوظ يخص مشغل قنواتي.
+مشغل قنواتي هو الافتراضي لفيديوهات الإنترنت. من الإعدادات ← إعدادات المشغل اختر YouTube لو تفضّل مشغله المضمّن. التغيير يُطبّق على الفيديو التالي. الفيديوهات المنزّلة تعمل محليًا دائمًا. جودة YouTube تُضبط من أدواته؛ إعداد الجودة المحفوظ يخص مشغل قنواتي.

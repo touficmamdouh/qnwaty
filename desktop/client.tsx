@@ -50,6 +50,8 @@ import { EMPTY_MANAGEMENT } from "./management-types";
 import type { ManagementState } from "./management-types";
 import type { StorageInfo } from "./storage";
 import { platformGateway } from "./platform";
+import type { NativePlaybackSnapshot, ResolvedVideo } from "./platform";
+import { nativePlayerBounds } from "./native-player";
 import {
   SelectionToolbar,
   TrashPanel,
@@ -151,6 +153,14 @@ function App() {
     upload = useRef<HTMLInputElement>(null),
     progressRef = useRef(progress),
     progressSaveTimes = useRef<Record<string, number>>({});
+  const nativeRestoreAttempted = useRef(false),
+    latestLibraryRef = useRef({ videos: state.videos, jobs });
+  latestLibraryRef.current = { videos: state.videos, jobs };
+  const activeVideoUsesYouTube = Boolean(
+    activeVideo &&
+    playbackPreferences?.playerBackend !== "custom" &&
+    !jobs.some((job) => job.id === activeVideo.id && job.status === "complete"),
+  );
   const n = (v: number) => v.toLocaleString(lang === "ar" ? "ar-EG" : "en-US");
   useEffect(() => {
     document.documentElement.lang = lang;
@@ -160,6 +170,14 @@ function App() {
       localStorage.setItem("qanaaty-language", lang);
     } catch {}
   }, [lang]);
+  useEffect(() => {
+    if (!loaded) return;
+    const splash = document.getElementById("startup-splash");
+    if (!splash) return;
+    splash.classList.add("is-hidden");
+    const timeout = window.setTimeout(() => splash.remove(), 200);
+    return () => window.clearTimeout(timeout);
+  }, [loaded]);
   useEffect(() => {
     const preference = playbackPreferences?.theme;
     if (!preference) return;
@@ -182,6 +200,29 @@ function App() {
     root.dataset.reducedMotion = String(playbackPreferences.reduceMotion);
     root.dataset.strongFocus = String(playbackPreferences.strongFocus);
   }, [playbackPreferences]);
+  useEffect(() => {
+    if (platformGateway.isAndroid && activeVideo && activeVideoUsesYouTube)
+      void platformGateway.stopNativePlayback().catch(() => {});
+  }, [activeVideo?.id, activeVideoUsesYouTube]);
+  useEffect(() => {
+    if (!platformGateway.isAndroid || !loaded || !playbackPreferences || nativeRestoreAttempted.current) return;
+    nativeRestoreAttempted.current = true;
+    void (async () => {
+      const snapshot = await platformGateway.getNativePlaybackState();
+      if (!snapshot?.id || snapshot.playbackState === 1 || snapshot.playbackState === 4) return;
+      const video = latestLibraryRef.current.videos.find((item) => item.id === snapshot.id);
+      if (!video) return;
+      if (snapshot.offline) {
+        const downloads = await platformGateway.getDownloads();
+        const currentJobs = downloads.downloads;
+        if (!currentJobs.some((job) => job.id === snapshot.id && job.status === "complete")) return;
+        setJobs(currentJobs);
+      } else if (playbackPreferences.playerBackend !== "custom") {
+        return;
+      }
+      setActiveVideo(video);
+    })().catch(() => {});
+  }, [loaded, playbackPreferences?.playerBackend]);
   function updateAccessibility(input: Partial<AccessibilityPreferences>) {
     void run(async () =>
       setPlaybackPreferences(await platformGateway.patchPreferences(input)),
@@ -374,6 +415,8 @@ function App() {
         return;
       }
       if (activeVideo) flushPlaybackProgress(activeVideo.id);
+      if (activeVideo && platformGateway.isAndroid)
+        void platformGateway.stopNativePlayback().catch(() => {});
       setActiveVideo(next.video);
       setPlayerMinimized(false);
       return;
@@ -392,6 +435,7 @@ function App() {
   }
   function closePlayer() {
     if (activeVideo) flushPlaybackProgress(activeVideo.id);
+    if (platformGateway.isAndroid) void platformGateway.stopNativePlayback().catch(() => {});
     setActiveVideo(null);
     setPlayerMinimized(false);
   }
@@ -1883,6 +1927,7 @@ function App() {
             ) : (
               <Player
                 video={modal.video}
+                minimized={false}
                 defaultQuality={playbackPreferences?.playbackQuality ?? 360}
                 startAt={progress[modal.video.id]?.position ?? 0}
                 lang={lang}
@@ -2066,6 +2111,26 @@ function App() {
                     : t.deleteText}
                 </p>
               )}
+              {busy && modal.kind !== "playlist-import" && (
+                <div
+                  className="dialog-operation-progress"
+                  role="status"
+                  aria-live="polite"
+                >
+                  <progress
+                    aria-label={
+                      modal.kind === "add" && modal.entity === "channel"
+                        ? t.fetchingChannel
+                        : t.working
+                    }
+                  />
+                  <p>
+                    {modal.kind === "add" && modal.entity === "channel"
+                      ? t.fetchingChannel
+                      : t.working}
+                  </p>
+                </div>
+              )}
               {modal.kind === "add" && modal.entity === "playlist" && (
                 <div className="playlist-import-entry">
                   <div>
@@ -2155,7 +2220,9 @@ function App() {
               />
             ) : (
               <Player
+                key={activeVideo.id}
                 video={activeVideo}
+                minimized={playerMinimized}
                 defaultQuality={playbackPreferences?.playbackQuality ?? 360}
                 startAt={progress[activeVideo.id]?.position ?? 0}
                 lang={lang}
@@ -2373,6 +2440,7 @@ function YouTubePlayer({
 }
 function Player({
   video,
+  minimized,
   defaultQuality,
   startAt,
   lang,
@@ -2380,6 +2448,7 @@ function Player({
   onCompatibility,
 }: {
   video: Video;
+  minimized: boolean;
   defaultQuality: number;
   startAt: number;
   lang: Language;
@@ -2393,12 +2462,16 @@ function Player({
 }) {
   const t = dictionary(lang),
     ref = useRef<HTMLVideoElement>(null),
-    [source, setSource] = useState<{
-      src: string;
-      offline: boolean;
-      height?: number;
-      compatible?: boolean;
-    } | null>(null),
+    surfaceRef = useRef<HTMLDivElement>(null),
+    initialStartAt = useRef(startAt),
+    speedRef = useRef(1),
+    onProgressRef = useRef(onProgress),
+    nativeSnapshotRef = useRef<NativePlaybackSnapshot | null>(null),
+    nativeResume = useRef<{ time: number; paused: boolean; speed: number } | null>(null),
+    lastNativePlaying = useRef(false),
+    [source, setSource] = useState<(ResolvedVideo & { requestedQuality: number }) | null>(null),
+    [nativeSnapshot, setNativeSnapshot] = useState<NativePlaybackSnapshot | null>(null),
+    [canNativePip, setCanNativePip] = useState(false),
     [error, setError] = useState(false),
     [attempt, setAttempt] = useState(0),
     [playbackQuality, setPlaybackQuality] = useState(defaultQuality),
@@ -2406,13 +2479,14 @@ function Player({
     resume = useRef<{ time: number; paused: boolean; speed: number } | null>(
       null,
     );
+  onProgressRef.current = onProgress;
   useEffect(() => {
     let active = true;
     setSource(null);
     setError(false);
     platformGateway.resolveVideo({ id: video.id, quality: playbackQuality })
       .then((s) => {
-        if (active) setSource(s);
+        if (active) setSource({ ...s, requestedQuality: playbackQuality });
       })
       .catch(() => {
         if (active) setError(true);
@@ -2421,11 +2495,178 @@ function Player({
       active = false;
     };
   }, [video.id, attempt, playbackQuality]);
+
+  useEffect(() => {
+    if (!platformGateway.isAndroid) return;
+    let active = true;
+    const applySnapshot = (snapshot: NativePlaybackSnapshot) => {
+      if (!active || snapshot.id !== video.id) return;
+      nativeSnapshotRef.current = snapshot;
+      setNativeSnapshot(snapshot);
+      if (snapshot.error) setError(true);
+      if (snapshot.duration > 0) {
+        const paused = lastNativePlaying.current && !snapshot.isPlaying;
+        void onProgressRef.current(video.id, snapshot.position, snapshot.duration,
+          paused || snapshot.playbackState === 4);
+      }
+      lastNativePlaying.current = snapshot.isPlaying;
+    };
+    let unsubscribe: (() => void) | undefined;
+    void platformGateway.addNativePlaybackListener(applySnapshot).then((remove) => {
+      unsubscribe = remove;
+      if (!active) remove();
+    }).catch(() => {});
+    void platformGateway.getNativePlaybackState().then((snapshot) => {
+      if (!snapshot) return;
+      applySnapshot(snapshot);
+      if (snapshot.id === video.id && snapshot.playbackState !== 1 && snapshot.playbackState !== 4)
+        void platformGateway.attachNativePlayerView().catch(() => {});
+    }).catch(() => {});
+    return () => {
+      active = false;
+      unsubscribe?.();
+    };
+  }, [video.id]);
+
+  useEffect(() => {
+    if (!platformGateway.isAndroid) return;
+    void platformGateway.setNativePresentation(minimized ? "mini" : "expanded").catch(() => {});
+  }, [minimized]);
+
+  useEffect(() => {
+    if (!platformGateway.isAndroid) return;
+    let active = true;
+    void platformGateway.nativePictureInPictureSupported().then((supported) => {
+      if (active) setCanNativePip(supported);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!platformGateway.isAndroid || !source || source.requestedQuality !== playbackQuality) return;
+    let active = true;
+    const resume = nativeResume.current;
+    void (async () => {
+      const current = nativeSnapshotRef.current;
+      const canReconnect = !resume && current?.id === video.id &&
+        current.playbackState !== 1 && current.playbackState !== 4 && !current.error &&
+        current.height === source.height && current.offline === source.offline;
+      if (canReconnect && await platformGateway.attachNativePlayerView()) return;
+      await platformGateway.playNativeVideo({
+        id: video.id,
+        title: video.title,
+        source,
+        quality: playbackQuality,
+        startPosition: resume?.time ?? initialStartAt.current,
+        speed: resume?.speed ?? speedRef.current,
+        playWhenReady: resume ? !resume.paused : true,
+      });
+    })().then(() => {
+      if (!active) return;
+      nativeResume.current = null;
+      setError(false);
+    }).catch(() => {
+      if (active) setError(true);
+    });
+    return () => { active = false; };
+  }, [video.id, video.title, source, playbackQuality]);
+
+  useEffect(() => {
+    if (!platformGateway.isAndroid) return;
+    let frame = 0;
+    const element = surfaceRef.current;
+    if (!element) return;
+    const schedule = () => {
+      if (frame) cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        const rect = element.getBoundingClientRect();
+        const clips: { left: number; top: number; right: number; bottom: number; width: number; height: number }[] = [];
+        for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+          const style = getComputedStyle(parent);
+          if (![style.overflowX, style.overflowY].some((value) => ["auto", "scroll", "hidden", "clip"].includes(value))) continue;
+          const box = parent.getBoundingClientRect();
+          const left = box.left + parent.clientLeft;
+          const top = box.top + parent.clientTop;
+          clips.push({
+            left, top,
+            right: left + parent.clientWidth,
+            bottom: top + parent.clientHeight,
+            width: parent.clientWidth,
+            height: parent.clientHeight,
+          });
+        }
+        const bounds = nativePlayerBounds(rect, { width: window.innerWidth, height: window.innerHeight }, clips);
+        bounds.visible = bounds.visible && Boolean(source) && !error;
+        void platformGateway.setNativePlayerBounds(bounds).catch(() => {});
+      });
+    };
+    const observer = new ResizeObserver(schedule);
+    for (let parent: Element | null = element; parent; parent = parent.parentElement) {
+      observer.observe(parent);
+      if (parent.classList.contains("floating-player")) break;
+    }
+    const settlingTimers = [100, 300, 750].map((delay) => window.setTimeout(schedule, delay));
+    window.addEventListener("resize", schedule);
+    window.addEventListener("scroll", schedule, true);
+    window.visualViewport?.addEventListener("resize", schedule);
+    window.visualViewport?.addEventListener("scroll", schedule);
+    schedule();
+    return () => {
+      if (frame) cancelAnimationFrame(frame);
+      observer.disconnect();
+      settlingTimers.forEach(window.clearTimeout);
+      window.removeEventListener("resize", schedule);
+      window.removeEventListener("scroll", schedule, true);
+      window.visualViewport?.removeEventListener("resize", schedule);
+      window.visualViewport?.removeEventListener("scroll", schedule);
+      void platformGateway.setNativePlayerBounds({ left: 0, top: 0, width: 0, height: 0, visible: false }).catch(() => {});
+    };
+  }, [source, error]);
+
+  useEffect(() => {
+    return () => {
+      if (platformGateway.isAndroid) void platformGateway.setNativePlayerBounds({ left: 0, top: 0, width: 0, height: 0, visible: false }).catch(() => {});
+    };
+  }, []);
+
+  function updateQuality(nextQuality: number) {
+    const element = ref.current;
+    if (platformGateway.isAndroid) {
+      nativeResume.current = {
+        time: nativeSnapshot?.position ?? startAt,
+        paused: !(nativeSnapshot?.isPlaying ?? true),
+        speed: nativeSnapshot?.speed ?? speedRef.current,
+      };
+    } else if (element) {
+      resume.current = {
+        time: element.currentTime,
+        paused: element.paused,
+        speed: element.playbackRate,
+      };
+    }
+    setPlaybackQuality(nextQuality);
+  }
+
+  function updateSpeed(nextSpeed: number) {
+    speedRef.current = nextSpeed;
+    setSpeed(nextSpeed);
+    if (platformGateway.isAndroid) void platformGateway.setNativePlaybackSpeed(nextSpeed).catch(() => setError(true));
+    else if (ref.current) ref.current.playbackRate = nextSpeed;
+  }
+
   return (
-    <div className="player-area">
+    <div className={`player-area${platformGateway.isAndroid ? " native-player-area" : ""}`}>
       {source ? (
         <>
-          <video
+          {platformGateway.isAndroid ? (
+            <div
+              ref={surfaceRef}
+              className="native-player-surface"
+              role="img"
+              aria-label={`${t.player}: ${video.title}`}
+            />
+          ) : <video
             ref={ref}
             src={source.src}
             controls
@@ -2484,7 +2725,7 @@ function Player({
                 );
             }}
             onError={() => setError(true)}
-          />
+          />}
           <div className="playback-options">
             <span>
               {source.offline ? t.offline : t.online}
@@ -2497,14 +2738,7 @@ function Player({
                 <select
                   value={playbackQuality}
                   onChange={(e) => {
-                    const element = ref.current;
-                    if (element)
-                      resume.current = {
-                        time: element.currentTime,
-                        paused: element.paused,
-                        speed: element.playbackRate,
-                      };
-                    setPlaybackQuality(Number(e.target.value));
+                    updateQuality(Number(e.target.value));
                   }}
                 >
                   {[0, 360, 480, 720, 1080].map((q) => (
@@ -2520,9 +2754,7 @@ function Player({
               <select
                 value={speed}
                 onChange={(e) => {
-                  setSpeed(Number(e.target.value));
-                  if (ref.current)
-                    ref.current.playbackRate = Number(e.target.value);
+                  updateSpeed(Number(e.target.value));
                 }}
               >
                 {[0.5, 0.75, 1, 1.25, 1.5, 2].map((speed) => (
@@ -2533,9 +2765,15 @@ function Player({
               </select>
             </label>
             <button onClick={onCompatibility}>{t.playbackSettings}</button>
-            {document.pictureInPictureEnabled && (
+            {(platformGateway.isAndroid ? canNativePip : document.pictureInPictureEnabled) && (
               <button
                 onClick={() => {
+                  if (platformGateway.isAndroid) {
+                    void platformGateway.enterNativePictureInPicture().then((entered) => {
+                      if (!entered) setError(true);
+                    }).catch(() => setError(true));
+                    return;
+                  }
                   void (
                     document.pictureInPictureElement
                       ? document.exitPictureInPicture()

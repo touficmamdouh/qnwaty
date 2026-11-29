@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title">
+  <title id="title">LightWeb2 lighthouse</title>
+  <path d="M20 18 10 25h14l8 8 8-8h14L44 18H20Z" fill="#e34b55" />
+  <path d="M25 30h14l5 25H20l5-25Z" fill="#f1f2f5" />
+  <path d="M28 13h8v9h-8zM24 25h16v5H24z" fill="#e34b55" />
+  <path d="M29 37h6v7h-6z" fill="#1b1e25" />
+  <path d="M17 58h30" stroke="#f1f2f5" stroke-width="4" stroke-linecap="round" />
+</svg>
