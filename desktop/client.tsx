@@ -49,6 +49,7 @@ import "./style.css";
 import { EMPTY_MANAGEMENT } from "./management-types";
 import type { ManagementState } from "./management-types";
 import type { StorageInfo } from "./storage";
+import { platformGateway } from "./platform";
 import {
   SelectionToolbar,
   TrashPanel,
@@ -181,23 +182,9 @@ function App() {
     root.dataset.reducedMotion = String(playbackPreferences.reduceMotion);
     root.dataset.strongFocus = String(playbackPreferences.strongFocus);
   }, [playbackPreferences]);
-  async function api(path: string, body?: unknown): Promise<any> {
-    const r = await fetch(path, {
-      ...(body !== undefined
-        ? {
-            method: "POST",
-            headers: { "Content-Type": "application/json", "X-Language": lang },
-            body: JSON.stringify(body),
-          }
-        : { headers: { "X-Language": lang } }),
-    });
-    const data = (await r.json()) as any;
-    if (!r.ok) throw new Error(data.error ?? t.error);
-    return data;
-  }
   function updateAccessibility(input: Partial<AccessibilityPreferences>) {
     void run(async () =>
-      setPlaybackPreferences(await api("/api/preferences", input)),
+      setPlaybackPreferences(await platformGateway.patchPreferences(input)),
     );
   }
   async function savePlaybackProgress(
@@ -254,11 +241,11 @@ function App() {
     if (!force && now - (progressSaveTimes.current[id] ?? 0) < 5000) return;
     progressSaveTimes.current[id] = now;
     try {
-      await api("/api/playback-progress", { id, position, duration });
+      await platformGateway.savePlaybackProgress({ id, position, duration });
     } catch {}
   }
   async function load() {
-    const data = await api("/api/library");
+    const data = await platformGateway.loadLibrary();
     setState(data.state);
     setManagement(data.management ?? EMPTY_MANAGEMENT);
     setLoaded(true);
@@ -292,7 +279,15 @@ function App() {
     }
   }
   async function mutate(command: Record<string, unknown>) {
-    const data = await api("/api/library", command);
+    const data =
+      command.type === "refresh" && Array.isArray(command.ids)
+        ? await platformGateway.refreshChannels(
+            command.ids.filter((id): id is string => typeof id === "string"),
+            command.force === true,
+          )
+        : command.type === "playlist.import" && typeof command.input === "string"
+          ? await platformGateway.importYouTubePlaylist(command.input)
+          : await platformGateway.mutateLibrary(command);
     setState(data.state);
     setManagement(data.management ?? EMPTY_MANAGEMENT);
     if (data.warnings?.length) setError(t.upstream);
@@ -302,19 +297,30 @@ function App() {
   }
   async function poll() {
     try {
-      setJobs((await api("/api/downloads")).downloads);
+      setJobs((await platformGateway.getDownloads()).downloads);
     } catch {}
+  }
+  async function exportLibrary(includeMedia: boolean) {
+    const output = await platformGateway.exportPortable(includeMedia);
+    if (output instanceof Blob) {
+      const url = URL.createObjectURL(output),
+        link = document.createElement("a");
+      link.href = url;
+      link.download = "qanaaty-library.qanaaty";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
   }
   useEffect(() => {
     void run(load, "");
-    void api("/api/preferences")
+    void platformGateway.getPreferences()
       .then((data) => {
         setPlaybackPreferences(data);
         if (data.language === "ar" || data.language === "en")
           setLang(data.language);
       })
       .catch(() => {});
-    void api("/api/playback-progress")
+    void platformGateway.getPlaybackProgress()
       .then((data) => {
         const next = Object.fromEntries(
           (data.progress ?? []).map(
@@ -405,7 +411,7 @@ function App() {
     });
   }
   async function download(video: Video) {
-    await api("/api/downloads", { action: "add", id: video.id, quality });
+    await platformGateway.startDownload({ id: video.id, quality });
     await poll();
     setNotice(t.finishDownload);
   }
@@ -441,7 +447,7 @@ function App() {
         else if (modal.kind === "management") {
           if (modal.action === "clean") {
             setStorage(
-              await api("/api/storage", {
+              await platformGateway.mutateStorage({
                 action: "clean-stopped",
                 ids: modal.ids,
               }),
@@ -460,7 +466,7 @@ function App() {
           await poll();
         } else if (modal.kind === "confirm") {
           if (modal.download) {
-            await api("/api/downloads", modal.command);
+            await platformGateway.mutateDownloads(modal.command);
             await poll();
           } else {
             await mutate(modal.command);
@@ -496,12 +502,7 @@ function App() {
         }
         if (file.name.toLowerCase().endsWith(".qanaaty")) {
           if (file.size > 100_000_000_000) throw new Error(t.fileLimit);
-          const r = await fetch("/api/portable", {
-            method: "POST",
-            headers: { "Content-Type": "application/octet-stream" },
-            body: file,
-          });
-          if (!r.ok) throw new Error(((await r.json()) as any).error);
+          await platformGateway.importPortable(file);
           await load();
           await poll();
         } else if (file.name.toLowerCase().endsWith(".json")) {
@@ -602,7 +603,7 @@ function App() {
     setSelection([]);
   }, [query, channel, unwatched, order, contentType]);
   async function loadStorage() {
-    setStorage(await api("/api/storage"));
+    setStorage(await platformGateway.getStorage());
   }
   const affectedIds =
     modal?.kind !== "management"
@@ -762,8 +763,8 @@ function App() {
               value={lang}
               onChange={(e) => {
                 setLang(e.target.value as Language);
-                void api("/api/preferences", {
-                  language: e.target.value,
+                void platformGateway.patchPreferences({
+                  language: e.target.value as Language,
                 }).catch(() => setError(t.error));
                 setError("");
                 setNotice("");
@@ -836,7 +837,7 @@ function App() {
                         const theme = e.target.value as ThemePreference;
                         void run(async () =>
                           setPlaybackPreferences(
-                            await api("/api/preferences", { theme }),
+                            await platformGateway.patchPreferences({ theme }),
                           ),
                         );
                       }}
@@ -949,7 +950,7 @@ function App() {
                         const playerBackend = e.target.value;
                         void run(async () =>
                           setPlaybackPreferences(
-                            await api("/api/preferences", { playerBackend }),
+                            await platformGateway.patchPreferences({ playerBackend: playerBackend as "youtube" | "custom" }),
                           ),
                         );
                       }}
@@ -965,10 +966,10 @@ function App() {
                       value={playbackPreferences.playbackMode}
                       disabled={busy}
                       onChange={(e) => {
-                        const mode = e.target.value;
+                        const mode = e.target.value as PlaybackMode;
                         void run(async () =>
                           setPlaybackPreferences(
-                            await api("/api/preferences", {
+                            await platformGateway.patchPreferences({
                               playbackMode: mode,
                             }),
                           ),
@@ -989,7 +990,7 @@ function App() {
                         const quality = Number(e.target.value);
                         void run(async () =>
                           setPlaybackPreferences(
-                            await api("/api/preferences", {
+                            await platformGateway.patchPreferences({
                               playbackQuality: quality,
                             }),
                           ),
@@ -1017,12 +1018,22 @@ function App() {
                 <h2>{t.transfer}</h2>
                 <p>{t.exportNote}</p>
                 <div className="actions">
-                  <a className="button" href="/api/portable?media=0" download>
+                  <button
+                    className="button"
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void run(() => exportLibrary(false), "")}
+                  >
                     {t.export}
-                  </a>
-                  <a className="button" href="/api/portable?media=1" download>
+                  </button>
+                  <button
+                    className="button"
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void run(() => exportLibrary(true), "")}
+                  >
                     {t.exportMedia}
-                  </a>
+                  </button>
                 </div>
                 <label htmlFor="import-file">{t.import}</label>
                 <p id="import-help">{t.importHelp}</p>
@@ -1112,7 +1123,7 @@ function App() {
               refresh={() => void run(loadStorage, "")}
               openFolder={(kind) =>
                 void run(
-                  () => api("/api/storage", { action: "open", kind }),
+                  () => platformGateway.mutateStorage({ action: "open", kind }),
                   "",
                 )
               }
@@ -1181,10 +1192,7 @@ function App() {
                           <button
                             onClick={() =>
                               void run(async () => {
-                                await api("/api/downloads", {
-                                  action: "cancel",
-                                  id: job.id,
-                                });
+                                await platformGateway.cancelDownload(job.id);
                                 await poll();
                               })
                             }
@@ -1196,8 +1204,7 @@ function App() {
                             <button
                               onClick={() =>
                                 void run(async () => {
-                                  await api("/api/downloads", {
-                                    action: "add",
+                                  await platformGateway.startDownload({
                                     id: job.id,
                                     quality: job.quality,
                                   });
@@ -1803,7 +1810,6 @@ function App() {
                 defaultQuality={playbackPreferences?.playbackQuality ?? 360}
                 startAt={progress[modal.video.id]?.position ?? 0}
                 lang={lang}
-                api={api}
                 onProgress={savePlaybackProgress}
                 onCompatibility={() => {
                   setModal(null);
@@ -2077,7 +2083,6 @@ function App() {
                 defaultQuality={playbackPreferences?.playbackQuality ?? 360}
                 startAt={progress[activeVideo.id]?.position ?? 0}
                 lang={lang}
-                api={api}
                 onProgress={savePlaybackProgress}
                 onCompatibility={() => navigate({ kind: "settings" })}
               />
@@ -2295,7 +2300,6 @@ function Player({
   defaultQuality,
   startAt,
   lang,
-  api,
   onProgress,
   onCompatibility,
 }: {
@@ -2303,7 +2307,6 @@ function Player({
   defaultQuality: number;
   startAt: number;
   lang: Language;
-  api: (path: string, body?: unknown) => Promise<any>;
   onProgress: (
     id: string,
     position: number,
@@ -2331,7 +2334,7 @@ function Player({
     let active = true;
     setSource(null);
     setError(false);
-    api("/api/resolve", { id: video.id, quality: playbackQuality })
+    platformGateway.resolveVideo({ id: video.id, quality: playbackQuality })
       .then((s) => {
         if (active) setSource(s);
       })

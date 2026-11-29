@@ -1,0 +1,235 @@
+import { Capacitor, registerPlugin } from "@capacitor/core";
+import type { AccessibilityPreferences } from "./accessibility.ts";
+import type { ManagementState } from "./management-types.ts";
+import type { PlaybackMode } from "./playback.ts";
+import type { ThemePreference } from "./theme.ts";
+import type { Channel, LibraryState, Video } from "../lib/types.ts";
+import type { Download } from "./store.ts";
+import type { StorageInfo } from "./storage.ts";
+
+export type LibraryResult = {
+  state: LibraryState;
+  management: ManagementState;
+  apiEnabled: boolean;
+  warnings?: string[];
+  fileRemovalFailures?: number;
+  importedCount?: number;
+  skippedCount?: number;
+};
+
+export type PlaybackPreferences = {
+  language: "ar" | "en";
+  playbackMode: PlaybackMode;
+  activePlaybackMode: PlaybackMode;
+  playbackQuality: number;
+  playerBackend: "youtube" | "custom";
+  theme: ThemePreference;
+} & AccessibilityPreferences;
+
+export type PlaybackProgress = {
+  id: string;
+  position: number;
+  duration: number;
+  updatedAt: number;
+};
+
+export type DownloadItem = Download & { video: Video };
+export type DownloadResult = { downloads: DownloadItem[] };
+export type ResolveInput = { id: string; quality?: number };
+export type ResolvedVideo = {
+  src: string;
+  height: number;
+  offline: boolean;
+  compatible?: boolean;
+};
+export type LibraryCommand = Record<string, unknown>;
+export type DownloadCommand = Record<string, unknown>;
+export type StorageCommand = Record<string, unknown>;
+
+export type NativeLibraryPlugin = {
+  loadLibrary(): Promise<LibraryResult>;
+  mutateLibrary(options: { command: LibraryCommand }): Promise<LibraryResult>;
+  getPreferences(): Promise<PlaybackPreferences>;
+  patchPreferences(options: {
+    patch: Partial<PlaybackPreferences>;
+  }): Promise<PlaybackPreferences>;
+  getPlaybackProgress(): Promise<{ progress: PlaybackProgress[] }>;
+  savePlaybackProgress(options: {
+    progress: Omit<PlaybackProgress, "updatedAt">;
+  }): Promise<{ ok: boolean }>;
+  getDownloads(): Promise<DownloadResult>;
+  mutateDownloads(options: { command: DownloadCommand }): Promise<DownloadResult>;
+  getStorage(): Promise<StorageInfo>;
+  mutateStorage(options: { command: StorageCommand }): Promise<StorageInfo>;
+  refreshChannels(options: {
+    ids: string[];
+    force: boolean;
+  }): Promise<LibraryResult>;
+  importYouTubePlaylist(options: { input: string }): Promise<LibraryResult>;
+  resolveVideo(options: ResolveInput): Promise<ResolvedVideo>;
+  startDownload(options: {
+    id: string;
+    quality: number;
+  }): Promise<DownloadResult>;
+  cancelDownload(options: { id: string }): Promise<DownloadResult>;
+  importPortable(options: { uri: string }): Promise<{ ok: boolean }>;
+  exportPortable(options: { includeMedia: boolean }): Promise<{ uri: string }>;
+};
+
+export type PlatformGateway = {
+  loadLibrary(): Promise<LibraryResult>;
+  mutateLibrary(command: LibraryCommand): Promise<LibraryResult>;
+  getPreferences(): Promise<PlaybackPreferences>;
+  patchPreferences(patch: Partial<PlaybackPreferences>): Promise<PlaybackPreferences>;
+  getPlaybackProgress(): Promise<{ progress: PlaybackProgress[] }>;
+  savePlaybackProgress(
+    progress: Omit<PlaybackProgress, "updatedAt">,
+  ): Promise<{ ok: boolean }>;
+  getDownloads(): Promise<DownloadResult>;
+  mutateDownloads(command: DownloadCommand): Promise<DownloadResult>;
+  getStorage(): Promise<StorageInfo>;
+  mutateStorage(command: StorageCommand): Promise<StorageInfo>;
+  refreshChannels(ids: string[], force: boolean): Promise<LibraryResult>;
+  importYouTubePlaylist(input: string): Promise<LibraryResult>;
+  resolveVideo(input: ResolveInput): Promise<ResolvedVideo>;
+  startDownload(input: { id: string; quality: number }): Promise<DownloadResult>;
+  cancelDownload(id: string): Promise<DownloadResult>;
+  importPortable(source: Blob | string): Promise<void>;
+  exportPortable(includeMedia: boolean): Promise<Blob | string>;
+};
+
+type GatewayOptions = {
+  platform: "desktop" | "android";
+  native?: Partial<NativeLibraryPlugin>;
+  fetch?: typeof globalThis.fetch;
+  getLanguage?: () => string;
+};
+
+function errorMessage(value: unknown): string {
+  if (value instanceof Error && value.message) return value.message;
+  if (typeof value === "string" && value) return value;
+  if (value && typeof value === "object" && "message" in value) {
+    const message = value.message;
+    if (typeof message === "string" && message) return message;
+  }
+  return "Could not complete the operation.";
+}
+
+export function createPlatformGateway(options: GatewayOptions): PlatformGateway {
+  const fetcher = options.fetch ?? globalThis.fetch.bind(globalThis);
+  const request = async <T>(path: string, body?: unknown): Promise<T> => {
+    const response = await fetcher(path, {
+      headers: {
+        "X-Language": options.getLanguage?.() ?? "ar",
+        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+      },
+      ...(body === undefined
+        ? {}
+        : { method: "POST", body: JSON.stringify(body) }),
+    });
+    let data: unknown;
+    try {
+      data = await response.json();
+    } catch {
+      data = undefined;
+    }
+    if (!response.ok) {
+      const message =
+        data && typeof data === "object" && "error" in data
+          ? data.error
+          : undefined;
+      throw new Error(
+        typeof message === "string" && message
+          ? message
+          : "Could not complete the operation.",
+      );
+    }
+    return data as T;
+  };
+  const invoke = async <K extends keyof NativeLibraryPlugin>(
+    method: K,
+    ...args: Parameters<NativeLibraryPlugin[K]>
+  ): Promise<Awaited<ReturnType<NativeLibraryPlugin[K]>>> => {
+    const implementation = options.native?.[method];
+    if (typeof implementation !== "function")
+      throw new Error("Android native library service is unavailable.");
+    try {
+      return await (implementation as (...input: Parameters<NativeLibraryPlugin[K]>) => ReturnType<NativeLibraryPlugin[K]>)(...args);
+    } catch (error) {
+      throw new Error(errorMessage(error));
+    }
+  };
+  const call = <T>(method: string, path: string, body?: unknown) =>
+    options.platform === "android"
+      ? (invoke(method as keyof NativeLibraryPlugin, ...(body === undefined ? [] : [body] as never)) as Promise<T>)
+      : request<T>(path, body);
+
+  return {
+    loadLibrary: () => call("loadLibrary", "/api/library"),
+    mutateLibrary: (command) => call("mutateLibrary", "/api/library", options.platform === "android" ? { command } : command),
+    getPreferences: () => call("getPreferences", "/api/preferences"),
+    patchPreferences: (patch) => call("patchPreferences", "/api/preferences", options.platform === "android" ? { patch } : patch),
+    getPlaybackProgress: () => call("getPlaybackProgress", "/api/playback-progress"),
+    savePlaybackProgress: (progress) => call("savePlaybackProgress", "/api/playback-progress", options.platform === "android" ? { progress } : progress),
+    getDownloads: () => call("getDownloads", "/api/downloads"),
+    mutateDownloads: (command) => call("mutateDownloads", "/api/downloads", options.platform === "android" ? { command } : command),
+    getStorage: () => call("getStorage", "/api/storage"),
+    mutateStorage: (command) => call("mutateStorage", "/api/storage", options.platform === "android" ? { command } : command),
+    refreshChannels: (ids, force) =>
+      options.platform === "android"
+        ? invoke("refreshChannels", { ids, force })
+        : request("/api/library", { type: "refresh", ids, force }),
+    importYouTubePlaylist: (input) =>
+      options.platform === "android"
+        ? invoke("importYouTubePlaylist", { input })
+        : request("/api/library", { type: "playlist.import", input }),
+    resolveVideo: (input) => call("resolveVideo", "/api/resolve", input),
+    startDownload: (input) =>
+      options.platform === "android"
+        ? invoke("startDownload", input)
+        : request("/api/downloads", { action: "add", ...input }),
+    cancelDownload: (id) =>
+      options.platform === "android"
+        ? invoke("cancelDownload", { id })
+        : request("/api/downloads", { action: "cancel", id }),
+    importPortable: async (source) => {
+      if (options.platform === "android") {
+        if (typeof source !== "string")
+          throw new Error("Choose the archive from Android storage.");
+        await invoke("importPortable", { uri: source });
+        return;
+      }
+      const response = await fetcher("/api/portable", {
+        method: "POST",
+        headers: { "Content-Type": "application/octet-stream" },
+        body: source,
+      });
+      if (!response.ok) {
+        const data = (await response.json().catch(() => ({}))) as {
+          error?: unknown;
+        };
+        throw new Error(
+          typeof data.error === "string"
+            ? data.error
+            : "Could not import the library archive.",
+        );
+      }
+    },
+    exportPortable: async (includeMedia) => {
+      if (options.platform === "android")
+        return (await invoke("exportPortable", { includeMedia })).uri;
+      const response = await fetcher(
+        `/api/portable?media=${includeMedia ? "1" : "0"}`,
+      );
+      if (!response.ok) throw new Error("Could not export the library archive.");
+      return response.blob();
+    },
+  };
+}
+
+const nativePlugin = registerPlugin<NativeLibraryPlugin>("QanaatyLibrary");
+export const platformGateway = createPlatformGateway({
+  platform: Capacitor.isNativePlatform() ? "android" : "desktop",
+  native: nativePlugin,
+  getLanguage: () => document.documentElement.lang,
+});

@@ -27,6 +27,20 @@ test("Android supports API 26 PiP on SDK 36", async () => {
   assert.match(variables, /targetSdkVersion\s*=\s*36\b/);
 });
 
+test("Android registers the native Qanaaty Capacitor plugin", async () => {
+  const plugin = await readFile(
+    new URL("../android/app/src/main/java/app/qanaaty/platform/LibraryPlugin.kt", import.meta.url),
+    "utf8",
+  );
+  const activity = await readFile(
+    new URL("../android/app/src/main/java/com/touficmamdouh/qanaaty/MainActivity.java", import.meta.url),
+    "utf8",
+  );
+
+  assert.match(plugin, /@CapacitorPlugin\(name\s*=\s*"QanaatyLibrary"\)/);
+  assert.match(activity, /registerPlugin\(LibraryPlugin\.class\)/);
+});
+
 test("Android build scripts are available without changing desktop commands", async () => {
   const packageJson = JSON.parse(
     await readFile(new URL("../package.json", import.meta.url), "utf8"),
