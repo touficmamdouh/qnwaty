@@ -497,10 +497,30 @@ footer {
 .brand-attribution {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 12px;
+  max-inline-size: 100%;
+  padding: 10px 16px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 0.86rem;
+  line-height: 1.6;
+  text-decoration: none;
+  transition: border-color 0.15s;
+}
+.brand-attribution:hover {
+  border-color: var(--red);
+  text-decoration: underline;
 }
 .brand-attribution img {
   flex: 0 0 auto;
+  inline-size: 32px;
+  block-size: 32px;
+}
+.brand-attribution strong {
+  color: var(--red);
+  font-weight: 600;
 }
 :lang(en) h1 {
   font-size: clamp(2.3rem, 1.3rem + 3vw, 4.2rem);
