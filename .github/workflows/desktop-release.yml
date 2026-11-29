@@ -113,6 +113,9 @@ jobs:
           java-version: "17"
           cache: gradle
           cache-dependency-path: android/*.gradle*
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
       - name: Read and verify application version
         id: version
         shell: bash
