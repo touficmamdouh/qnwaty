@@ -18,9 +18,14 @@
     "desktop:test": "node --test desktop/*.test.ts desktop/*.test.mjs",
     "desktop:package": "npm run desktop:build && python3 desktop/package.py",
     "desktop:prepare:windows": "python desktop/prepare-tools.py --target windows",
-    "desktop:package:windows": "npm run desktop:build && python desktop/package-windows.py"
+    "desktop:package:windows": "npm run desktop:build && python desktop/package-windows.py",
+    "android:web": "vite build --config desktop/vite.config.ts",
+    "android:sync": "npm run android:web && cap sync android && node --test android/build-smoke.test.mjs",
+    "android:assembleDebug": "npm run android:sync && cd android && ./gradlew assembleDebug"
   },
   "dependencies": {
+    "@capacitor/android": "8.6.2",
+    "@capacitor/core": "8.6.2",
     "@base-ui/react": "^1.7.0",
     "@hookform/resolvers": "^5.7.1",
     "@shadcn/react": "^0.3.0",
@@ -47,6 +52,7 @@
     "zod": "^3.25.76"
   },
   "devDependencies": {
+    "@capacitor/cli": "8.6.2",
     "@cloudflare/vite-plugin": "1.37.1",
     "@cloudflare/workers-types": "4.20260515.1",
     "@tailwindcss/postcss": "4.2.1",
