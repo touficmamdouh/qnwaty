@@ -53,8 +53,41 @@ class LibraryRepository(context: Context) : Closeable {
     override fun close() = helper.close()
 
     fun saveChannel(channel: ChannelRecord, videos: List<VideoRecord>) = write {
+        saveChannelUnlocked(channel, videos)
+    }
+
+    fun addCatalogChannel(
+        channel: ChannelRecord,
+        videos: List<VideoRecord>,
+        groupIds: JSONArray? = null,
+    ): JSObject = write {
         val checked = checkedChannel(channel)
-        if (videos.any { it.channelId != checked.id })
+        val checkedVideos = videos.map(::checkedVideo)
+        if (checkedVideos.any { it.channelId != checked.id })
+            throw IllegalArgumentException("Video does not belong to this channel.")
+        saveChannelUnlocked(checked, checkedVideos)
+
+        val previousStatus = channelStatus(checked.id)
+        when (previousStatus) {
+            "trashed" -> restoreChannel(checked.id)
+            "purged" -> writableDatabase().delete("channel_state", "id=?", arrayOf(checked.id))
+        }
+        if (previousStatus == "purged")
+            checkedVideos.forEach { writableDatabase().delete("video_state", "id=?", arrayOf(it.id)) }
+        writableDatabase().execSQL(
+            "INSERT INTO channel_state(id,status,previous_status,deleted_at,batch_id) VALUES (?,'followed','followed',0,'') ON CONFLICT(id) DO UPDATE SET status='followed',previous_status='followed',deleted_at=0,batch_id=''",
+            arrayOf<Any?>(checked.id),
+        )
+        if (groupIds != null) {
+            setChannelGroups(JSONObject().put("id", checked.id).put("groupIds", groupIds))
+        }
+        managedLibraryUnlocked()
+    }
+
+    private fun saveChannelUnlocked(channel: ChannelRecord, videos: List<VideoRecord>) {
+        val checked = checkedChannel(channel)
+        val checkedVideos = videos.map(::checkedVideo)
+        if (checkedVideos.any { it.channelId != checked.id })
             throw IllegalArgumentException("Video does not belong to this channel.")
         val exists = exists("channels", checked.id)
         if (!exists && scalar("SELECT COUNT(*) FROM channels WHERE owner_id='local'") >= 200)
@@ -63,7 +96,7 @@ class LibraryRepository(context: Context) : Closeable {
             "INSERT INTO channels(owner_id,id,title,last_fetched) VALUES ('local',?,?,?) ON CONFLICT(owner_id,id) DO UPDATE SET title=excluded.title,last_fetched=excluded.last_fetched",
             arrayOf<Any?>(checked.id, checked.title, checked.lastFetched),
         )
-        videos.forEach { saveVideoUnlocked(checkedVideo(it)) }
+        checkedVideos.forEach { saveVideoUnlocked(it) }
     }
 
     fun saveVideo(video: VideoRecord) = write {

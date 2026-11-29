@@ -2,6 +2,8 @@ package app.qanaaty.platform
 
 import androidx.activity.result.ActivityResult
 import app.qanaaty.archive.PortableArchive
+import app.qanaaty.catalog.CatalogService
+import app.qanaaty.catalog.ChaquopyCatalogExtractor
 import app.qanaaty.files.ArchivePlugin
 import app.qanaaty.files.ImportFilePlugin
 import app.qanaaty.library.LibraryRepository
@@ -18,10 +20,16 @@ import java.util.concurrent.Executors
 class LibraryPlugin : Plugin() {
     private val executor = Executors.newSingleThreadExecutor()
     private val repositoryLock = Any()
+    private val catalogLock = Any()
     @Volatile private var libraryRepository: LibraryRepository? = null
+    @Volatile private var catalogService: CatalogService? = null
 
     private fun repository(): LibraryRepository = libraryRepository ?: synchronized(repositoryLock) {
         libraryRepository ?: LibraryRepository(context).also { libraryRepository = it }
+    }
+
+    private fun catalog(): CatalogService = catalogService ?: synchronized(catalogLock) {
+        catalogService ?: CatalogService(repository(), ChaquopyCatalogExtractor(context)).also { catalogService = it }
     }
 
     private fun dispatch(call: PluginCall, operation: () -> Any?) {
@@ -47,7 +55,9 @@ class LibraryPlugin : Plugin() {
 
     @PluginMethod
     fun mutateLibrary(call: PluginCall) = dispatch(call) {
-        repository().mutateLibrary(objectOption(call, "command"))
+        val command = objectOption(call, "command")
+        if (command.optString("type") == "channel.add") catalog().addChannel(command)
+        else repository().mutateLibrary(command)
     }
 
     @PluginMethod
@@ -88,7 +98,9 @@ class LibraryPlugin : Plugin() {
     }
 
     @PluginMethod
-    fun refreshChannels(call: PluginCall) = unavailable(call)
+    fun refreshChannels(call: PluginCall) = dispatch(call) {
+        catalog().refreshChannels(call.getArray("ids"), call.getBoolean("force") == true)
+    }
 
     @PluginMethod
     fun importYouTubePlaylist(call: PluginCall) = unavailable(call)

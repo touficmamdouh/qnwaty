@@ -61,6 +61,65 @@ class LibraryRepositoryTest {
     }
 
     @Test
+    fun addingACatalogChannelMarksItFollowedAndRestoresPreviouslyDeletedRows() {
+        val channelId = "UC1234567890123456789012"
+        repository.saveChannel(
+            ChannelRecord(channelId, "Old title", 100),
+            listOf(video("M7lc1UVf-VE", "Old video", channelId)),
+        )
+        repository.mutateLibrary(command("type" to "channel.trash", "id" to channelId))
+
+        val result = repository.addCatalogChannel(
+            ChannelRecord(channelId, "New title", 200),
+            listOf(video("M7lc1UVf-VE", "Updated video", channelId)),
+        )
+        val state = result.getJSONObject("state")
+        assertEquals("followed", result.getJSONObject("management").getJSONObject("channels").getString(channelId))
+        assertEquals("New title", state.getJSONArray("channels").getJSONObject(0).getString("title"))
+        assertEquals("Updated video", state.getJSONArray("videos").getJSONObject(0).getString("title"))
+        assertEquals(0, result.getJSONObject("management").getJSONObject("trash").getJSONArray("channels").length())
+    }
+
+    @Test
+    fun explicitlyAddingAPurgedChannelRemovesTheOldLifecycleTombstone() {
+        val channelId = "UC1234567890123456789012"
+        repository.saveChannel(
+            ChannelRecord(channelId, "Old title", 100),
+            listOf(video("M7lc1UVf-VE", "Old video", channelId)),
+        )
+        repository.mutateLibrary(command("type" to "channel.trash", "id" to channelId))
+        repository.mutateLibrary(command("type" to "trash.purge", "kind" to "channel", "ids" to listOf(channelId)))
+
+        val result = repository.addCatalogChannel(
+            ChannelRecord(channelId, "Re-added", 300),
+            listOf(video("M7lc1UVf-VE", "New video", channelId)),
+        )
+
+        assertEquals(1, result.getJSONObject("state").getJSONArray("channels").length())
+        assertEquals("followed", result.getJSONObject("management").getJSONObject("channels").getString(channelId))
+        assertEquals(1, result.getJSONObject("state").getJSONArray("videos").length())
+    }
+
+    @Test
+    fun addingAChannelDoesNotRestoreAVideoTheUserDeletedSeparately() {
+        val channelId = "UC1234567890123456789012"
+        repository.saveChannel(
+            ChannelRecord(channelId, "Channel", 100),
+            listOf(video("M7lc1UVf-VE", "Video", channelId)),
+        )
+        repository.mutateLibrary(command("type" to "video.trash", "ids" to listOf("M7lc1UVf-VE")))
+        repository.mutateLibrary(command("type" to "channel.trash", "id" to channelId))
+
+        val result = repository.addCatalogChannel(
+            ChannelRecord(channelId, "Channel", 200),
+            listOf(video("M7lc1UVf-VE", "Video", channelId)),
+        )
+
+        assertEquals(0, result.getJSONObject("state").getJSONArray("videos").length())
+        assertEquals(1, result.getJSONObject("management").getJSONObject("trash").getJSONArray("videos").length())
+    }
+
+    @Test
     fun orderedPlaylistsGroupsWatchFlagsAndTrashRestorePurgeStayConsistent() {
         val channelId = "UC1234567890123456789012"
         repository.saveChannel(
