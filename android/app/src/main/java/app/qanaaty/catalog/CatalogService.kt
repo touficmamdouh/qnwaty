@@ -70,6 +70,29 @@ class CatalogService(
         return result
     }
 
+    fun importYouTubePlaylist(input: String): JSObject {
+        val language = language()
+        val url = try {
+            PlaylistSource.canonicalPlaylistUrl(input)
+        } catch (_: Exception) {
+            throw IllegalArgumentException(message(language, "invalid-playlist"))
+        }
+        val catalog = try {
+            extractor.extract(url, "playlist", 1, PlaylistSource.FETCH_LIMIT)
+        } catch (_: Exception) {
+            throw IllegalArgumentException(message(language, "playlist-failed"))
+        }
+        val snapshot = try {
+            PlaylistSource.parseCatalog(catalog)
+        } catch (error: IllegalArgumentException) {
+            val key = if (error.message == "playlist-too-large") "playlist-too-large" else "playlist-failed"
+            throw IllegalArgumentException(message(language, key))
+        } catch (_: Exception) {
+            throw IllegalArgumentException(message(language, "playlist-failed"))
+        }
+        return repository.importYouTubePlaylistSnapshot(snapshot.title, snapshot.videos, snapshot.skippedCount)
+    }
+
     private fun readChannel(url: String, language: String, expectedId: String? = null): ChannelPage {
         try {
             val catalog = extractor.extract(url, "channel", 1, ChannelSource.FETCH_WINDOW)
@@ -87,6 +110,9 @@ class CatalogService(
             "invalid-selection" -> "Select up to three channels to refresh."
             "followed-only" -> "Only followed channels can be refreshed."
             "some-refresh-failed" -> "Some channels could not be refreshed. Your library is preserved; retry the refresh."
+            "invalid-playlist" -> "Use a public or unlisted YouTube playlist link."
+            "playlist-too-large" -> "The YouTube playlist exceeds the 10,000 video limit."
+            "playlist-failed" -> "Could not import this YouTube playlist. Check the link and connection, then try again."
             else -> "Could not refresh channel videos. Your existing library is saved; try again."
         }
     } else {
@@ -95,6 +121,9 @@ class CatalogService(
             "invalid-selection" -> "اختر حتى ثلاث قنوات للتحديث."
             "followed-only" -> "يمكن تحديث القنوات التي تتابعها فقط."
             "some-refresh-failed" -> "تعذّر تحديث بعض القنوات. مكتبتك محفوظة؛ حاول التحديث مرة أخرى."
+            "invalid-playlist" -> "استخدم رابط قائمة YouTube عامة أو غير مدرجة."
+            "playlist-too-large" -> "قائمة YouTube أكبر من الحد المسموح (10,000 فيديو)."
+            "playlist-failed" -> "تعذّر استيراد قائمة YouTube. تحقق من الرابط والاتصال ثم حاول مرة أخرى."
             else -> "تعذّر جلب فيديوهات القناة. مكتبتك الحالية محفوظة؛ حاول مرة أخرى."
         }
     }

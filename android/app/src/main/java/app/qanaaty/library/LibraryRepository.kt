@@ -103,6 +103,46 @@ class LibraryRepository(context: Context) : Closeable {
         saveVideoUnlocked(checkedVideo(video))
     }
 
+    fun importYouTubePlaylistSnapshot(
+        title: String,
+        videos: List<VideoRecord>,
+        skippedCount: Int,
+    ): JSObject = write {
+        val checkedTitle = text(title, 500)
+        if (videos.size > 10_000 || skippedCount !in 0..10_000)
+            throw IllegalArgumentException("Invalid YouTube playlist size.")
+        val unique = linkedMapOf<String, VideoRecord>()
+        for (input in videos) {
+            val checked = checkedVideo(input)
+            if (!unique.containsKey(checked.id))
+                unique[checked.id] = preservePlaylistMetadata(checked)
+        }
+        if (scalar("SELECT COUNT(*) FROM playlists WHERE owner_id='local'") >= 100)
+            throw IllegalArgumentException("The limit is 100 groups and 100 playlists.")
+
+        val playlistId = UUID.randomUUID().toString()
+        unique.values.forEach { video ->
+            saveVideoUnlocked(video)
+            writableDatabase().delete("video_state", "id=?", arrayOf(video.id))
+        }
+        writableDatabase().execSQL(
+            "INSERT INTO playlists(owner_id,id,name) VALUES ('local',?,?)",
+            arrayOf<Any?>(playlistId, checkedTitle),
+        )
+        unique.keys.forEachIndexed { position, id ->
+            writableDatabase().execSQL(
+                "INSERT INTO entries(owner_id,playlist_id,video_id,position) VALUES ('local',?,?,?)",
+                arrayOf<Any?>(playlistId, id, position),
+            )
+        }
+
+        managedLibraryUnlocked()
+            .put("playlistId", playlistId)
+            .put("title", checkedTitle)
+            .put("importedCount", unique.size)
+            .put("skippedCount", skippedCount)
+    }
+
     fun <T> withPortableSnapshot(includeMedia: Boolean, operation: (PortableSnapshot) -> T): T =
         lock.withLock {
             val db = writableDatabase()
@@ -1181,6 +1221,21 @@ class LibraryRepository(context: Context) : Closeable {
         writableDatabase().execSQL(
             "INSERT INTO videos(owner_id,id,title,channel_id,channel_title,published_at,added_at,watched,watch_later,kind,date_precision,duration_seconds) VALUES ('local',?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(owner_id,id) DO UPDATE SET title=excluded.title,channel_id=COALESCE(excluded.channel_id,videos.channel_id),channel_title=excluded.channel_title,kind=COALESCE(excluded.kind,videos.kind),duration_seconds=COALESCE(excluded.duration_seconds,videos.duration_seconds),published_at=CASE WHEN excluded.date_precision IS NULL OR videos.date_precision IS NOT NULL THEN excluded.published_at ELSE videos.published_at END,date_precision=CASE WHEN excluded.date_precision IS NULL OR videos.date_precision IS NOT NULL THEN excluded.date_precision ELSE videos.date_precision END",
             arrayOf<Any?>(video.id, video.title, video.channelId, video.channelTitle, video.publishedAt, video.addedAt, if (video.watched) 1 else 0, if (video.watchLater) 1 else 0, video.kind, video.datePrecision, video.duration),
+        )
+    }
+
+    private fun preservePlaylistMetadata(video: VideoRecord): VideoRecord {
+        val existing = videoById(video.id) ?: return video
+        val hasKnownDate = existing.publishedAt != "1970-01-01T00:00:00.000Z" &&
+            existing.datePrecision != "unknown"
+        return video.copy(
+            title = if (video.title == video.id) existing.title else video.title,
+            channelId = video.channelId ?: existing.channelId,
+            channelTitle = if (video.channelTitle == "YouTube") existing.channelTitle else video.channelTitle,
+            publishedAt = if (video.datePrecision == "unknown" && hasKnownDate) existing.publishedAt else video.publishedAt,
+            datePrecision = if (video.datePrecision == "unknown" && hasKnownDate) existing.datePrecision else video.datePrecision,
+            kind = video.kind ?: existing.kind,
+            duration = video.duration ?: existing.duration,
         )
     }
 

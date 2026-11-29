@@ -103,7 +103,9 @@ class LibraryPlugin : Plugin() {
     }
 
     @PluginMethod
-    fun importYouTubePlaylist(call: PluginCall) = unavailable(call)
+    fun importYouTubePlaylist(call: PluginCall) = dispatch(call) {
+        catalog().importYouTubePlaylist(call.getString("input") ?: "")
+    }
 
     @PluginMethod
     fun resolveVideo(call: PluginCall) = unavailable(call)

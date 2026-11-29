@@ -74,7 +74,7 @@ object ChannelSource {
         for (index in 0 until source.length()) {
             val entry = source.optJSONObject(index) ?: continue
             val id = entry.optString("id")
-            if (!videoIdPattern.matches(id) || !seen.add(id) || isShort(entry) || isUnavailable(entry)) continue
+            if (!videoIdPattern.matches(id) || !seen.add(id) || isShortEntry(entry) || isUnavailableEntry(entry)) continue
             videos.add(
                 VideoRecord(
                     id = id,
@@ -84,8 +84,8 @@ object ChannelSource {
                     publishedAt = publishedAt(entry.opt("timestamp")),
                     addedAt = Instant.now().toString(),
                     kind = "video",
-                    datePrecision = if (validTimestamp(entry.opt("timestamp")) == null) "unknown" else "approximate",
-                    duration = validDuration(entry.opt("duration")),
+                    datePrecision = if (timestampOrNull(entry.opt("timestamp")) == null) "unknown" else "approximate",
+                    duration = durationOrNull(entry.opt("duration")),
                 ),
             )
             if (videos.size == VIDEO_LIMIT) break
@@ -99,7 +99,7 @@ object ChannelSource {
     private fun channelUrl(id: String) = "https://www.youtube.com/channel/$id/videos"
     private fun handleUrl(handle: String) = "https://www.youtube.com/$handle/videos"
 
-    private fun isShort(entry: JSONObject): Boolean {
+    internal fun isShortEntry(entry: JSONObject): Boolean {
         if (entry.optString("kind") == "short" || entry.optBoolean("is_short", false)) return true
         return listOf("url", "webpage_url").any { key ->
             val raw = entry.optString(key)
@@ -114,12 +114,12 @@ object ChannelSource {
         }
     }
 
-    private fun isUnavailable(entry: JSONObject): Boolean {
+    internal fun isUnavailableEntry(entry: JSONObject): Boolean {
         val availability = entry.optString("availability")
         return availability.isNotEmpty() && availability !in setOf("public", "unlisted")
     }
 
-    private fun validTimestamp(value: Any?): Long? {
+    internal fun timestampOrNull(value: Any?): Long? {
         val number = value as? Number ?: return null
         val seconds = number.toDouble()
         if (!seconds.isFinite() || seconds <= 0 || seconds > 8_640_000_000.0 || seconds % 1.0 != 0.0)
@@ -127,7 +127,7 @@ object ChannelSource {
         return seconds.toLong()
     }
 
-    private fun publishedAt(value: Any?): String = validTimestamp(value)?.let {
+    internal fun publishedAt(value: Any?): String = timestampOrNull(value)?.let {
         try {
             Instant.ofEpochSecond(it).toString()
         } catch (_: Exception) {
@@ -135,7 +135,7 @@ object ChannelSource {
         }
     } ?: UNKNOWN_DATE
 
-    private fun validDuration(value: Any?): Int? {
+    internal fun durationOrNull(value: Any?): Int? {
         val number = value as? Number ?: return null
         val seconds = number.toDouble()
         if (!seconds.isFinite() || seconds <= 0 || seconds > 604_800 || seconds % 1.0 != 0.0)

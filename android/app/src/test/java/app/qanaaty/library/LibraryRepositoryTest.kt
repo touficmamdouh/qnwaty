@@ -270,6 +270,65 @@ class LibraryRepositoryTest {
     }
 
     @Test
+    fun importsOrderedPlaylistSnapshotPreservingExistingMetadataAndReopenOrder() {
+        val channelId = "UC1234567890123456789012"
+        repository.saveVideo(
+            video("M7lc1UVf-VE", "Known title", channelId, duration = 180).copy(
+                channelTitle = "Google for Developers",
+                publishedAt = "2026-01-02T00:00:00.000Z",
+                kind = "video",
+                datePrecision = "approximate",
+            ),
+        )
+        repository.mutateLibrary(command("type" to "video.flags", "id" to "M7lc1UVf-VE", "watched" to true, "watchLater" to true))
+        repository.mutateLibrary(command("type" to "video.trash", "ids" to listOf("M7lc1UVf-VE")))
+        val sparseExisting = VideoRecord(
+            id = "M7lc1UVf-VE",
+            title = "M7lc1UVf-VE",
+            channelId = null,
+            channelTitle = "YouTube",
+            publishedAt = "1970-01-01T00:00:00.000Z",
+            addedAt = "2026-01-03T00:00:00.000Z",
+            kind = null,
+            datePrecision = "unknown",
+        )
+
+        val result = repository.importYouTubePlaylistSnapshot(
+            "Imported once",
+            listOf(video("dQw4w9WgXcQ", "Second", null), sparseExisting, sparseExisting),
+            skippedCount = 3,
+        )
+        val playlistId = result.getString("playlistId")!!
+        assertEquals(2, result.getInt("importedCount"))
+        assertEquals(3, result.getInt("skippedCount"))
+        assertEquals("dQw4w9WgXcQ,M7lc1UVf-VE", entryOrder(result.getJSONObject("state"), playlistId))
+        val restored = find(result.getJSONObject("state").getJSONArray("videos"), "M7lc1UVf-VE")
+        assertEquals("Known title", restored.getString("title"))
+        assertEquals(channelId, restored.getString("channelId"))
+        assertEquals("Google for Developers", restored.getString("channelTitle"))
+        assertEquals("2026-01-02T00:00:00Z", restored.getString("publishedAt"))
+        assertEquals(180, restored.getInt("duration"))
+        assertTrue(restored.getBoolean("watched"))
+        assertTrue(restored.getBoolean("watchLater"))
+        assertEquals(0, result.getJSONObject("management").getJSONObject("trash").getJSONArray("videos").length())
+        assertFalse(result.getJSONObject("state").getJSONArray("playlists").getJSONObject(0).has("sourceUrl"))
+
+        repository.close()
+        repository = LibraryRepository(context)
+        assertEquals("dQw4w9WgXcQ,M7lc1UVf-VE", entryOrder(repository.loadLibrary().getJSONObject("state"), playlistId))
+    }
+
+    @Test
+    fun rejectsInvalidPlaylistSnapshotsBeforeCreatingRows() {
+        val invalidVideo = video("bad", "Invalid", null)
+        assertThrows(IllegalArgumentException::class.java) {
+            repository.importYouTubePlaylistSnapshot("Must roll back", listOf(invalidVideo), skippedCount = 0)
+        }
+        assertEquals(0, repository.loadLibrary().getJSONObject("state").getJSONArray("playlists").length())
+        assertEquals(0, repository.loadLibrary().getJSONObject("state").getJSONArray("videos").length())
+    }
+
+    @Test
     fun concurrentPlaylistSwapsAndTrashRestoreKeepReferencesValid() {
         val channelId = "UC1234567890123456789012"
         repository.saveChannel(

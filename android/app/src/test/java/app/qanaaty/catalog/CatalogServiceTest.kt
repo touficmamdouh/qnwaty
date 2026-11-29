@@ -86,6 +86,32 @@ class CatalogServiceTest {
         }
     }
 
+    @Test
+    fun importsAYouTubePlaylistAsAnOrderedLocalSnapshot() {
+        val entries = JSONArray()
+            .put(JSONObject().put("id", "dQw4w9WgXcQ").put("title", "First"))
+            .put(JSONObject().put("id", "s0000000001").put("kind", "short"))
+            .put(JSONObject().put("id", "M7lc1UVf-VE").put("title", "Second"))
+        val service = service { url, mode, start, end ->
+            assertEquals("https://www.youtube.com/playlist?list=PLRPUpQa70I6A", url)
+            assertEquals("playlist", mode)
+            assertEquals(1, start)
+            assertEquals(PlaylistSource.FETCH_LIMIT, end)
+            JSONObject().put("title", "Imported list").put("entries", entries)
+        }
+
+        val result = service.importYouTubePlaylist("https://youtube.com/playlist?list=PLRPUpQa70I6A&si=ignored")
+
+        assertEquals("Imported list", result.getString("title"))
+        assertEquals(2, result.getInt("importedCount"))
+        assertEquals(1, result.getInt("skippedCount"))
+        val playlistId = result.getString("playlistId")
+        val entryOrder = result.getJSONObject("state").getJSONArray("entries")
+        assertEquals("dQw4w9WgXcQ", entryOrder.getJSONObject(0).getString("videoId"))
+        assertEquals("M7lc1UVf-VE", entryOrder.getJSONObject(1).getString("videoId"))
+        assertEquals(playlistId, entryOrder.getJSONObject(0).getString("playlistId"))
+    }
+
     private fun service(block: (String, String, Int, Int) -> JSONObject) = CatalogService(
         repository,
         object : CatalogExtractor {
