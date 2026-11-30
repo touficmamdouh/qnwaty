@@ -258,6 +258,7 @@ class MediaPlugin : Plugin(), PlaybackEventListener {
         .put("isPlaying", snapshot.isPlaying)
         .put("playbackState", snapshot.playbackState)
         .put("height", snapshot.actualHeight ?: JSONObject.NULL)
+        .put("quality", snapshot.quality)
         .put("speed", snapshot.speed)
         .put("offline", snapshot.offline)
         .put("error", snapshot.error ?: JSONObject.NULL)

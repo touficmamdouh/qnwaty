@@ -51,7 +51,7 @@ import type { ManagementState } from "./management-types";
 import type { StorageInfo } from "./storage";
 import { platformGateway } from "./platform";
 import type { NativePlaybackSnapshot, ResolvedVideo } from "./platform";
-import { nativePlayerBounds } from "./native-player";
+import { canReuseNativePlayer, nativePlayerBounds } from "./native-player";
 import {
   SelectionToolbar,
   TrashPanel,
@@ -2548,9 +2548,12 @@ function Player({
     const resume = nativeResume.current;
     void (async () => {
       const current = nativeSnapshotRef.current;
-      const canReconnect = !resume && current?.id === video.id &&
-        current.playbackState !== 1 && current.playbackState !== 4 && !current.error &&
-        current.height === source.height && current.offline === source.offline;
+      const canReconnect = !resume && canReuseNativePlayer(current, {
+        videoId: video.id,
+        quality: playbackQuality,
+        sourceHeight: source.height,
+        offline: source.offline,
+      });
       if (canReconnect && await platformGateway.attachNativePlayerView()) return;
       await platformGateway.playNativeVideo({
         id: video.id,
@@ -2655,6 +2658,13 @@ function Player({
     else if (ref.current) ref.current.playbackRate = nextSpeed;
   }
 
+  const displayedHeight =
+    platformGateway.isAndroid &&
+    nativeSnapshot?.id === video.id &&
+    nativeSnapshot.quality === playbackQuality
+      ? nativeSnapshot.height
+      : source?.height;
+
   return (
     <div className={`player-area${platformGateway.isAndroid ? " native-player-area" : ""}`}>
       {source ? (
@@ -2729,7 +2739,7 @@ function Player({
           <div className="playback-options">
             <span>
               {source.offline ? t.offline : t.online}
-              {source.height ? ` · ${source.height}p` : ""}
+              {displayedHeight ? ` · ${displayedHeight}p` : ""}
               {source.compatible ? ` · ${t.compatibleMode}` : ""}
             </span>
             {!source.offline && (

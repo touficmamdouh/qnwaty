@@ -123,7 +123,7 @@ test("Android media gateway forwards playback controls and returns unsubscribe",
       setPlayerBounds: async (input) => { calls.push(["setPlayerBounds", input]); return { ok: true }; },
       getPlaybackState: async () => ({
         id: "dQw4w9WgXcQ", title: "Video", position: 12, duration: 60,
-        bufferedPosition: 24, isPlaying: true, playbackState: 3, height: 360,
+        bufferedPosition: 24, isPlaying: true, playbackState: 3, height: 360, quality: 360,
         speed: 1, offline: false, error: null,
       }),
       attachPlayerView: async () => { calls.push(["attachPlayerView"]); return { attached: true }; },

@@ -23,6 +23,7 @@ data class PlaybackSnapshot(
     val isPlaying: Boolean = false,
     val playbackState: Int = 1,
     val actualHeight: Int? = null,
+    val quality: Int = 0,
     val speed: Float = 1f,
     val offline: Boolean = false,
     val error: String? = null,

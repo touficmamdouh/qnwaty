@@ -63,6 +63,7 @@ export type NativePlaybackSnapshot = {
   isPlaying: boolean;
   playbackState: number;
   height: number | null;
+  quality: number;
   speed: number;
   offline: boolean;
   error: string | null;

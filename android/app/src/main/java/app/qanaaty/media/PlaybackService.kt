@@ -6,12 +6,14 @@ import android.os.Handler
 import android.os.Looper
 import android.webkit.WebSettings
 import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
@@ -74,6 +76,11 @@ class PlaybackService : MediaSessionService(), PlaybackCommandSink {
             .setHandleAudioBecomingNoisy(true)
             .build()
         player.addListener(object : Player.Listener {
+            override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
+                applyRequestedQuality()
+                publishSnapshot()
+            }
+
             override fun onEvents(player: Player, events: Player.Events) {
                 publishSnapshot()
                 maybeSaveProgress(force = !player.isPlaying)
@@ -101,6 +108,7 @@ class PlaybackService : MediaSessionService(), PlaybackCommandSink {
             val qualityLimit = request.maxHeight.takeIf { it > 0 } ?: 720
             trackSelector.setParameters(
                 trackSelector.buildUponParameters()
+                    .clearOverridesOfType(C.TRACK_TYPE_VIDEO)
                     .setPreferredVideoMimeType(MimeTypes.VIDEO_H264)
                     .setMaxVideoSize(Int.MAX_VALUE, qualityLimit)
                     .build(),
@@ -178,6 +186,35 @@ class PlaybackService : MediaSessionService(), PlaybackCommandSink {
 
     fun currentPlayer(): Player = player
 
+    private fun applyRequestedQuality() {
+        val request = player.currentMediaItem?.localConfiguration?.tag as? PlaybackRequest ?: return
+        if (request.maxHeight <= 0 || request.source.offline) return
+
+        val groups = player.currentTracks.groups
+        val candidates = groups.flatMapIndexed { groupIndex, group ->
+            if (group.type != C.TRACK_TYPE_VIDEO) return@flatMapIndexed emptyList()
+            (0 until group.length).map { trackIndex ->
+                val format = group.getTrackFormat(trackIndex)
+                VideoTrackCandidate(
+                    groupIndex = groupIndex,
+                    trackIndex = trackIndex,
+                    height = format.height,
+                    supported = group.isTrackSupported(trackIndex),
+                )
+            }
+        }
+        val choice = VideoQualitySelection.choose(request.maxHeight, candidates) ?: return
+        val group = groups[choice.groupIndex]
+        val override = TrackSelectionOverride(group.mediaTrackGroup, choice.trackIndices)
+        if (trackSelector.parameters.overrides[group.mediaTrackGroup] == override) return
+
+        trackSelector.setParameters(
+            trackSelector.buildUponParameters()
+                .setOverrideForType(override)
+                .build(),
+        )
+    }
+
     private fun recoverExpiredSource(error: PlaybackException) {
         val responseCode = error.findResponseCode()
         val request = player.currentMediaItem?.localConfiguration?.tag as? PlaybackRequest
@@ -213,13 +250,25 @@ class PlaybackService : MediaSessionService(), PlaybackCommandSink {
             bufferedPositionMs = player.bufferedPosition.coerceAtLeast(0),
             isPlaying = player.isPlaying,
             playbackState = player.playbackState,
-            actualHeight = request?.source?.height,
+            actualHeight = selectedVideoHeight() ?: request?.source?.height,
+            quality = request?.maxHeight ?: 0,
             speed = player.playbackParameters.speed,
             offline = request?.source?.offline == true,
             error = error,
         )
         PlaybackEventBus.publish(snapshot)
     }
+
+    private fun selectedVideoHeight(): Int? = player.currentTracks.groups
+        .asSequence()
+        .filter { it.type == C.TRACK_TYPE_VIDEO }
+        .flatMap { group ->
+            (0 until group.length).asSequence()
+                .filter { group.isTrackSelected(it) }
+                .map { group.getTrackFormat(it).height }
+        }
+        .filter { it > 0 }
+        .maxOrNull()
 
     private fun maybeSaveProgress(force: Boolean) {
         val request = player.currentMediaItem?.localConfiguration?.tag as? PlaybackRequest ?: return

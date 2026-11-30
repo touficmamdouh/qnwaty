@@ -1,4 +1,4 @@
-import type { NativePlayerBounds } from "./platform.ts";
+import type { NativePlaybackSnapshot, NativePlayerBounds } from "./platform.ts";
 
 export type PlayerRectangle = {
   left: number;
@@ -8,6 +8,22 @@ export type PlayerRectangle = {
   width: number;
   height: number;
 };
+
+export function canReuseNativePlayer(
+  snapshot: NativePlaybackSnapshot | null,
+  request: { videoId: string; quality: number; sourceHeight: number; offline: boolean },
+): boolean {
+  return Boolean(
+    snapshot &&
+      snapshot.id === request.videoId &&
+      snapshot.playbackState !== 1 &&
+      snapshot.playbackState !== 4 &&
+      !snapshot.error &&
+      snapshot.height === request.sourceHeight &&
+      snapshot.quality === request.quality &&
+      snapshot.offline === request.offline,
+  );
+}
 
 export function nativePlayerBounds(
   rect: PlayerRectangle,

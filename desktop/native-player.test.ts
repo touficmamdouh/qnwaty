@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { nativePlayerBounds } from "./native-player.ts";
+import { canReuseNativePlayer, nativePlayerBounds } from "./native-player.ts";
 
 test("native player bounds stay visible only when fully inside the viewport", () => {
   assert.deepEqual(
@@ -46,4 +46,19 @@ test("native player bounds tolerate fractional CSS pixels at clip edges", () => 
     ).visible,
     true,
   );
+});
+
+test("native player reconnect requires the same requested quality even when the source height matches", () => {
+  const snapshot = {
+    id: "dQw4w9WgXcQ", title: "Video", position: 12, duration: 60,
+    bufferedPosition: 24, isPlaying: true, playbackState: 3, height: 360,
+    quality: 360, speed: 1, offline: false, error: null,
+  };
+
+  assert.equal(canReuseNativePlayer(snapshot, {
+    videoId: "dQw4w9WgXcQ", quality: 720, sourceHeight: 360, offline: false,
+  }), false);
+  assert.equal(canReuseNativePlayer(snapshot, {
+    videoId: "dQw4w9WgXcQ", quality: 360, sourceHeight: 360, offline: false,
+  }), true);
 });
