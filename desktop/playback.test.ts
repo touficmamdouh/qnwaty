@@ -81,3 +81,46 @@ test("a per-video quality choice stays bounded and keeps the compatible codec", 
     ),
   );
 });
+
+test("quality selection can resolve separate video and audio tracks", () => {
+  const args = media.streamArgs(
+    "M7lc1UVf-VE",
+    { ytDlp: "tool", deno: "deno", ffmpeg: "ffmpeg" },
+    false,
+    720,
+  );
+  const format = args[args.indexOf("-f") + 1];
+  assert.match(
+    format,
+    /^bv\*\[height<=720\]\[vcodec\^=avc1\]\+ba\[acodec\^=mp4a\]\//,
+  );
+});
+
+test("stream parsing retains a separate audio URL and its request headers", () => {
+  const videoUrl = "https://rr1.googlevideo.com/video?itag=136";
+  const audioUrl = "https://rr1.googlevideo.com/audio?itag=140";
+  const info = {
+    url: videoUrl,
+    height: 720,
+    requested_formats: [
+      {
+        url: videoUrl,
+        height: 720,
+        vcodec: "avc1.4d401f",
+        acodec: "none",
+        http_headers: { "User-Agent": "video-agent" },
+      },
+      {
+        url: audioUrl,
+        vcodec: "none",
+        acodec: "mp4a.40.2",
+        http_headers: { "User-Agent": "audio-agent" },
+      },
+    ],
+  };
+  const source = media.parseResolvedStreamInfo(JSON.stringify(info));
+  assert.equal(source.url, videoUrl);
+  assert.equal(source.height, 720);
+  assert.equal(source.audioUrl, audioUrl);
+  assert.equal(source.audioHeaders?.["User-Agent"], "audio-agent");
+});

@@ -2462,6 +2462,7 @@ function Player({
 }) {
   const t = dictionary(lang),
     ref = useRef<HTMLVideoElement>(null),
+    audioRef = useRef<HTMLAudioElement>(null),
     surfaceRef = useRef<HTMLDivElement>(null),
     initialStartAt = useRef(startAt),
     speedRef = useRef(1),
@@ -2651,6 +2652,25 @@ function Player({
     setPlaybackQuality(nextQuality);
   }
 
+  function syncAudioTrack(forcePosition = false) {
+    const video = ref.current,
+      audio = audioRef.current;
+    if (!video || !audio) return;
+    audio.playbackRate = video.playbackRate;
+    audio.volume = video.volume;
+    audio.muted = video.muted;
+    if (
+      Number.isFinite(video.currentTime) &&
+      audio.readyState >= HTMLMediaElement.HAVE_METADATA
+    ) {
+      const target = Number.isFinite(audio.duration)
+        ? Math.min(video.currentTime, Math.max(0, audio.duration - 0.05))
+        : video.currentTime;
+      if (forcePosition || Math.abs(audio.currentTime - target) > 0.45)
+        audio.currentTime = target;
+    }
+  }
+
   function updateSpeed(nextSpeed: number) {
     speedRef.current = nextSpeed;
     setSpeed(nextSpeed);
@@ -2676,7 +2696,27 @@ function Player({
               role="img"
               aria-label={`${t.player}: ${video.title}`}
             />
-          ) : <video
+          ) : <>
+          {source.audioSrc && (
+            <audio
+              ref={audioRef}
+              src={source.audioSrc}
+              preload="auto"
+              hidden
+              aria-hidden="true"
+              onLoadedMetadata={() => syncAudioTrack(true)}
+              onCanPlay={() => {
+                const video = ref.current,
+                  audio = audioRef.current;
+                if (video && audio && !video.paused) {
+                  syncAudioTrack(true);
+                  void audio.play().catch(() => setError(true));
+                }
+              }}
+              onError={() => setError(true)}
+            />
+          )}
+          <video
             ref={ref}
             src={source.src}
             controls
@@ -2696,11 +2736,14 @@ function Player({
                     ? Math.min(pending.time, Math.max(0, element.duration - 0.1))
                     : pending.time;
                 element.playbackRate = pending.speed;
+                syncAudioTrack(true);
                 if (!pending.paused) void element.play().catch(() => {});
-              } else if (startAt > 0)
+              } else if (startAt > 0) {
                 element.currentTime = Number.isFinite(element.duration)
                   ? Math.min(startAt, Math.max(0, element.duration - 0.1))
                   : startAt;
+                syncAudioTrack(true);
+              } else syncAudioTrack(true);
               if (Number.isFinite(element.duration) && element.duration > 0)
                 void onProgress(
                   video.id,
@@ -2712,9 +2755,17 @@ function Player({
             onTimeUpdate={() => {
               const element = ref.current;
               if (!element || !Number.isFinite(element.duration)) return;
+              syncAudioTrack();
               void onProgress(video.id, element.currentTime, element.duration);
             }}
+            onPlay={() => {
+              const audio = audioRef.current;
+              if (!audio) return;
+              syncAudioTrack(true);
+              void audio.play().catch(() => setError(true));
+            }}
             onPause={() => {
+              audioRef.current?.pause();
               const element = ref.current;
               if (element && Number.isFinite(element.duration))
                 void onProgress(
@@ -2725,6 +2776,7 @@ function Player({
                 );
             }}
             onEnded={() => {
+              audioRef.current?.pause();
               const element = ref.current;
               if (element && Number.isFinite(element.duration))
                 void onProgress(
@@ -2734,8 +2786,22 @@ function Player({
                   true,
                 );
             }}
+            onSeeking={() => syncAudioTrack(true)}
+            onSeeked={() => syncAudioTrack(true)}
+            onRateChange={() => syncAudioTrack()}
+            onVolumeChange={() => syncAudioTrack()}
+            onWaiting={() => audioRef.current?.pause()}
+            onCanPlay={() => {
+              const video = ref.current,
+                audio = audioRef.current;
+              if (video && audio && !video.paused) {
+                syncAudioTrack(true);
+                void audio.play().catch(() => setError(true));
+              }
+            }}
             onError={() => setError(true)}
-          />}
+          />
+          </>}
           <div className="playback-options">
             <span>
               {source.offline ? t.offline : t.online}

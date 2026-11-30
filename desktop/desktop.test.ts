@@ -355,6 +355,13 @@ test("local service rejects unauthenticated/foreign-origin access and serves sav
     staticDir: join(dir, "static"),
     schema,
     tools: { ytDlp: "not-used", deno: "not-used", ffmpeg: "not-used" },
+    streamResolver: async () => ({
+      url: "https://rr1.googlevideo.com/video?itag=136",
+      height: 720,
+      headers: {},
+      audioUrl: "https://rr1.googlevideo.com/audio?itag=140",
+      audioHeaders: { "User-Agent": "Qanaaty test" },
+    }),
     videoFetcher: async (input) => {
       videoFetcherInputs.push(input);
       return {
@@ -551,12 +558,47 @@ test("local service rejects unauthenticated/foreign-origin access and serves sav
       416,
     );
     await saveChannel(server.store.db, "local", channel);
+    await saveChannel(server.store.db, "local", {
+      ...channel,
+      videos: [
+        ...channel.videos,
+        { ...channel.videos[0], id: "dQw4w9WgXcQ", title: "Stream" },
+      ],
+    });
     const post = async (path: string, data: unknown) =>
       fetch(base + path, {
         method: "POST",
         headers: { cookie, origin: base, "content-type": "application/json" },
         body: JSON.stringify(data),
       });
+    const resolvedVideo = await post("/api/resolve", {
+      id: "dQw4w9WgXcQ",
+      quality: 720,
+    });
+    assert.equal(resolvedVideo.status, 200);
+    const resolvedVideoData = await resolvedVideo.json();
+    assert.equal(resolvedVideoData.height, 720);
+    assert.match(resolvedVideoData.src, /^\/media\/stream\/[a-f0-9]{48}$/);
+    assert.match(resolvedVideoData.audioSrc, /^\/media\/stream\/[a-f0-9]{48}$/);
+    assert.equal(
+      (
+        await post("/api/library", {
+          type: "video.trash",
+          ids: ["dQw4w9WgXcQ"],
+        })
+      ).status,
+      200,
+    );
+    assert.equal(
+      (
+        await post("/api/library", {
+          type: "trash.purge",
+          kind: "video",
+          ids: ["dQw4w9WgXcQ"],
+        })
+      ).status,
+      200,
+    );
     const durationUpdate = await post("/api/playback-progress", {
       id: "M7lc1UVf-VE",
       position: 0,
@@ -564,7 +606,9 @@ test("local service rejects unauthenticated/foreign-origin access and serves sav
     });
     assert.equal(durationUpdate.status, 200);
     assert.equal(
-      (await loadLibrary(server.store.db, "local")).videos[0].duration,
+      (await loadLibrary(server.store.db, "local")).videos.find(
+        (video) => video.id === "M7lc1UVf-VE",
+      )?.duration,
       125,
     );
     assert.equal(

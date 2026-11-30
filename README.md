@@ -12,7 +12,7 @@
 
 التشغيل والاستخدام: [desktop/README.md](desktop/README.md). بناء الإصدار من المصدر: [desktop/BUILD.md](desktop/BUILD.md).
 
-ويندوز 10/11 بمعمارية x64: [المثبّت](https://github.com/touficmamdouh/qnwaty/releases/download/v0.2.9/Qanaaty-0.2.9-windows-x64-setup.exe) · [النسخة المحمولة ZIP](https://github.com/touficmamdouh/qnwaty/releases/download/v0.2.9/Qanaaty-0.2.9-windows-x64-portable.zip) · لينكس x86_64: [AppImage](https://github.com/touficmamdouh/qnwaty/releases/download/v0.2.9/Qanaaty-0.2.9-x86_64.AppImage) · أندرويد 8.0 فأحدث: [APK للتثبيت المباشر](https://github.com/touficmamdouh/qnwaty/releases/download/v0.2.9/Qanaaty-0.2.9-android.apk). APK موقّع بمفتاح تصحيح للتثبيت والاختبار، وغير موقّع للنشر على Google Play أو F-Droid. [تفاصيل الإصدار والبصمات](https://github.com/touficmamdouh/qnwaty/releases/tag/v0.2.9). ملفات ويندوز غير موقعة رقميًا.
+ويندوز 10/11 بمعمارية x64: [المثبّت](https://github.com/touficmamdouh/qnwaty/releases/download/v0.2.10/Qanaaty-0.2.10-windows-x64-setup.exe) · [النسخة المحمولة ZIP](https://github.com/touficmamdouh/qnwaty/releases/download/v0.2.10/Qanaaty-0.2.10-windows-x64-portable.zip) · لينكس x86_64: [AppImage](https://github.com/touficmamdouh/qnwaty/releases/download/v0.2.10/Qanaaty-0.2.10-x86_64.AppImage) · أندرويد 8.0 فأحدث: [APK للتثبيت المباشر](https://github.com/touficmamdouh/qnwaty/releases/download/v0.2.10/Qanaaty-0.2.10-android.apk). APK موقّع بمفتاح تصحيح للتثبيت والاختبار، وغير موقّع للنشر على Google Play أو F-Droid. [تفاصيل الإصدار والبصمات](https://github.com/touficmamdouh/qnwaty/releases/tag/v0.2.10). ملفات ويندوز غير موقعة رقميًا.
 
 ```sh
 npm run install:ci

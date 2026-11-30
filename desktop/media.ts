@@ -9,6 +9,19 @@ import { VIDEO_ID } from "../lib/youtube.ts";
 import type { Store, Download } from "./store.ts";
 export type Tools = { ytDlp: string; deno: string; ffmpeg: string };
 const exec = promisify(execFile);
+const streamRangeChunkBytes = 1024 * 1024;
+function boundedOpenRange(range: string | undefined) {
+  const match = range && /^bytes=(\d+)-$/.exec(range);
+  if (!match) return range;
+  const start = Number(match[1]);
+  if (
+    !Number.isSafeInteger(start) ||
+    start < 0 ||
+    start > Number.MAX_SAFE_INTEGER - streamRangeChunkBytes
+  )
+    return range;
+  return `bytes=${start}-${start + streamRangeChunkBytes - 1}`;
+}
 function checkId(id: string) {
   if (!VIDEO_ID.test(id)) throw new Error("Invalid video ID");
   return id;
@@ -73,12 +86,13 @@ export async function fetchStream(
   request: (url: string, options: RequestInit) => Promise<Response> = fetch,
 ) {
   let url = stream.url;
+  const upstreamRange = boundedOpenRange(range);
   for (let redirects = 0; ; redirects++) {
     if (!streamUrlAllowed(url)) throw new Error("Invalid stream host");
     const response = await request(url, {
       headers: {
         "User-Agent": stream.headers["User-Agent"] ?? "Mozilla/5.0",
-        ...(range ? { Range: range } : {}),
+        ...(upstreamRange ? { Range: upstreamRange } : {}),
       },
       redirect: "manual",
       signal,
@@ -120,17 +134,60 @@ export function streamArgs(
   checkId(id);
   if (!isPlaybackQuality(quality)) throw new Error("Invalid playback quality");
   const maxHeight = quality || (compatible ? 480 : 1080);
+  const formats = [
+    `bv*[height<=${maxHeight}][vcodec^=avc1]+ba[acodec^=mp4a]`,
+    `b[height<=${maxHeight}][ext=mp4][vcodec^=avc1][acodec^=mp4a]`,
+    ...(compatible
+      ? []
+      : [
+          `b[height<=${maxHeight}][ext=mp4][vcodec!=none][acodec!=none]`,
+          `b[height<=${maxHeight}][vcodec!=none][acodec!=none]`,
+        ]),
+  ];
   return [
     ...common(tools),
     "--dump-single-json",
     "--skip-download",
     "-f",
-    compatible
-      ? `b[height<=${maxHeight}][ext=mp4][vcodec^=avc1][acodec^=mp4a]`
-      : `b[height<=${maxHeight}][ext=mp4][vcodec^=avc1][acodec^=mp4a]/b[height<=${maxHeight}][ext=mp4][vcodec!=none][acodec!=none]/b[height<=${maxHeight}][vcodec!=none][acodec!=none]`,
+    formats.join("/"),
     "--",
     `https://www.youtube.com/watch?v=${id}`,
   ];
+}
+export function parseResolvedStreamInfo(stdout: string) {
+  const info = JSON.parse(stdout) as Record<string, any>;
+  const formats = Array.isArray(info.requested_formats)
+    ? (info.requested_formats as Record<string, any>[])
+    : [];
+  const video = formats.find(
+    (format) => format?.vcodec && format.vcodec !== "none" && format.acodec === "none",
+  );
+  const audio = formats.find(
+    (format) => format?.acodec && format.acodec !== "none" && format.vcodec === "none",
+  );
+  const url = video?.url ?? info.url;
+  const audioUrl = audio?.url;
+  if (typeof url !== "string" || !streamUrlAllowed(url))
+    throw new Error(
+      "No browser-compatible stream is available. Try downloading the video instead.",
+    );
+  if (audio && (typeof audioUrl !== "string" || !streamUrlAllowed(audioUrl)))
+    throw new Error("YouTube returned an invalid audio stream.");
+  const headers =
+    video?.http_headers ?? info.http_headers ?? {};
+  const audioHeaders =
+    audio?.http_headers ?? info.http_headers ?? {};
+  return {
+    url,
+    height: (video?.height ?? info.height) as number | undefined,
+    headers: headers as Record<string, string>,
+    ...(audio
+      ? {
+          audioUrl: audioUrl as string,
+          audioHeaders: audioHeaders as Record<string, string>,
+        }
+      : {}),
+  };
 }
 export async function resolveStream(
   id: string,
@@ -143,16 +200,7 @@ export async function resolveStream(
     streamArgs(id, tools, compatible, quality),
     { timeout: 90_000, maxBuffer: 16_000_000, windowsHide: true },
   );
-  const info = JSON.parse(stdout);
-  if (!streamUrlAllowed(info.url))
-    throw new Error(
-      "No browser-compatible stream is available. Try downloading the video instead.",
-    );
-  return {
-    url: info.url as string,
-    height: info.height as number | undefined,
-    headers: info.http_headers ?? {},
-  };
+  return parseResolvedStreamInfo(stdout);
 }
 type LaunchDownloader = (
   file: string,

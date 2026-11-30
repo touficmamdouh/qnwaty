@@ -7,14 +7,14 @@ An independent local video library with Arabic and English interfaces, channel g
 Target: Linux Mint 22 / Ubuntu 24.04, x86_64. The desktop environment, glibc 2.39+, graphics/audio drivers and CA certificates come from the host. Electron 45.5.0, SQLite, yt-dlp, Deno, FFmpeg and Readex Pro are bundled.
 
 ```sh
-chmod +x Qanaaty-0.2.9-x86_64.AppImage
-./Qanaaty-0.2.9-x86_64.AppImage
+chmod +x Qanaaty-0.2.10-x86_64.AppImage
+./Qanaaty-0.2.10-x86_64.AppImage
 ```
 
 If FUSE is unavailable:
 
 ```sh
-./Qanaaty-0.2.9-x86_64.AppImage --appimage-extract-and-run
+./Qanaaty-0.2.10-x86_64.AppImage --appimage-extract-and-run
 ```
 
 Use the Language selector to switch between العربية and English. Data is normally under Electron's userData directory (`~/.config/Qanaaty/library` on this Linux target), separate from the application file. Keep that directory backed up. Removing or replacing the AppImage does not erase the library.
@@ -43,14 +43,14 @@ Use **Create playlist → Import a YouTube playlist** to make a one-time local c
 
 Exports made by 0.2 require 0.2 or newer, preserving trash and follow state. Old 0.1 archives still import. Import merges and keeps existing local follow/trash decisions. Safety backups stay on the original device and are not part of a portable export.
 
-Limits retained from the existing library: 200 channels for normal additions/imports, 100 groups and 100 playlists. Local archives allow up to 10,000 historical channel rows so migrated old content can be transferred intact. CSV files: 5 MB / 10,000 rows. JSON files: 100 MB. Portable archives: 100 GB. Channel refresh reads up to 20 entries from YouTube’s Videos tab and ignores any entries explicitly marked as Shorts. Previously collected items remain saved. Existing older library records can still contain Shorts and remain available in the type filter. Dates outside the RSS feed may be approximate and are labelled as such. Internet playback selects a combined browser-compatible stream; available resolutions vary by video. Downloads may merge separate audio/video at up to the chosen maximum resolution. Captions are not yet imported into the independent player.
+Limits retained from the existing library: 200 channels for normal additions/imports, 100 groups and 100 playlists. Local archives allow up to 10,000 historical channel rows so migrated old content can be transferred intact. CSV files: 5 MB / 10,000 rows. JSON files: 100 MB. Portable archives: 100 GB. Channel refresh reads up to 20 entries from YouTube’s Videos tab and ignores any entries explicitly marked as Shorts. Previously collected items remain saved. Existing older library records can still contain Shorts and remain available in the type filter. Dates outside the RSS feed may be approximate and are labelled as such. Internet playback uses browser-compatible H.264/AAC streams where available, including separate synchronized tracks when needed; available resolutions vary by video. Downloads may merge separate audio/video at up to the chosen maximum resolution. Captions are not yet imported into the independent player.
 
 The bundled extractor may need updates when YouTube changes. Restricted or unavailable videos can fail; failures preserve the library. Closing the application interrupts active downloads; reopen and retry interrupted items. Cancelled partial files are retained for retry until removed.
 
 ## Verification and source
 
 ```sh
-./Qanaaty-0.2.9-x86_64.AppImage --appimage-extract-and-run --self-test
+./Qanaaty-0.2.10-x86_64.AppImage --appimage-extract-and-run --self-test
 npm run desktop:prepare
 npm run desktop:check
 npm run desktop:test

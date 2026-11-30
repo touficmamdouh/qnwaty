@@ -69,6 +69,7 @@ export type ServerOptions = {
     tools: Tools,
   ) => Promise<{ title: string; videos: VideoInput[]; skippedCount: number }>;
   videoFetcher?: typeof fetchVideo;
+  streamResolver?: typeof resolveStream;
 };
 const MIME: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -615,21 +616,33 @@ export async function createDesktopServer(options: ServerOptions) {
             .get(id)
         )
           throw Error("Video not in library");
-        const stream = await resolveStream(
+        const stream = await (options.streamResolver ?? resolveStream)(
             id,
             options.tools,
             activePlaybackMode === "compatible",
             playbackQuality,
-          ),
-          token = randomBytes(24).toString("hex");
+          );
         for (const [key, value] of streams)
           if (value.expires < Date.now()) streams.delete(key);
-        streams.set(token, {
-          ...stream,
-          expires: Date.now() + 2 * 60 * 60_000,
-        });
+        const registerStream = (url: string, headers: Record<string, string>) => {
+          const token = randomBytes(24).toString("hex");
+          streams.set(token, {
+            url,
+            headers,
+            expires: Date.now() + 2 * 60 * 60_000,
+          });
+          return `/media/stream/${token}`;
+        };
         json({
-          src: `/media/stream/${token}`,
+          src: registerStream(stream.url, stream.headers),
+          ...(stream.audioUrl
+            ? {
+                audioSrc: registerStream(
+                  stream.audioUrl,
+                  stream.audioHeaders ?? stream.headers,
+                ),
+              }
+            : {}),
           height: stream.height,
           offline: false,
           compatible: activePlaybackMode === "compatible",

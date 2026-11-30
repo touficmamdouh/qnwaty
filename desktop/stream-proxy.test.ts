@@ -44,11 +44,31 @@ test("stream proxy follows Google video CDN redirects and preserves byte ranges"
   for (const { options } of calls) {
     assert.deepEqual(options.headers, {
       "User-Agent": "fixture",
-      Range: "bytes=1024-",
+      Range: "bytes=1024-1049599",
     });
     assert.equal(options.redirect, "manual");
     assert.equal(options.signal, signal);
   }
+});
+
+test("open-ended browser ranges become bounded requests accepted by YouTube", async () => {
+  let forwardedRange: string | undefined;
+  await media.fetchStream(
+    {
+      url: "https://rr1.googlevideo.com/videoplayback",
+      headers: { "User-Agent": "fixture" },
+    },
+    "bytes=0-",
+    new AbortController().signal,
+    async (_url, options) => {
+      forwardedRange = new Headers(options.headers).get("Range") ?? undefined;
+      return new Response("video bytes", {
+        status: 206,
+        headers: { "content-range": "bytes 0-1048575/4096" },
+      });
+    },
+  );
+  assert.equal(forwardedRange, "bytes=0-1048575");
 });
 
 test("stream redirects cannot escape the trusted HTTPS CDN or loop forever", async () => {
