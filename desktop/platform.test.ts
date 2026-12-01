@@ -13,6 +13,51 @@ const emptyState: LibraryState = {
   entries: [],
 };
 
+test("desktop gateway reads and controls LAN sharing through its authenticated API", async () => {
+  const calls: { path: string; init?: RequestInit }[] = [];
+  const enabled = {
+    enabled: true,
+    urls: ["http://192.168.1.10:43123/tv"],
+    pairingCode: "01234567",
+  };
+  const gateway = createPlatformGateway({
+    platform: "desktop",
+    fetch: async (input, init) => {
+      calls.push({ path: String(input), init });
+      return new Response(JSON.stringify(enabled), { status: 200 });
+    },
+  });
+
+  assert.deepEqual(await gateway.getLanSharing(), enabled);
+  assert.deepEqual(await gateway.setLanSharing(true), enabled);
+  assert.deepEqual(calls.map(({ path }) => path), [
+    "/api/lan-sharing",
+    "/api/lan-sharing",
+  ]);
+  assert.equal(calls[0]?.init?.method, undefined);
+  assert.equal(calls[1]?.init?.method, "POST");
+  assert.deepEqual(JSON.parse(String(calls[1]?.init?.body)), { enabled: true });
+});
+
+test("Android gateway never calls desktop LAN sharing endpoints", async () => {
+  let calls = 0;
+  const gateway = createPlatformGateway({
+    platform: "android",
+    fetch: async () => {
+      calls++;
+      throw new Error("Android must not call the desktop LAN API");
+    },
+  });
+
+  assert.deepEqual(await gateway.getLanSharing(), {
+    enabled: false,
+    urls: [],
+    pairingCode: null,
+  });
+  await assert.rejects(gateway.setLanSharing(true), /desktop only/);
+  assert.equal(calls, 0);
+});
+
 test("desktop gateway keeps the existing library endpoints and response shape", async () => {
   const calls: { path: string; init?: RequestInit }[] = [];
   const library = {

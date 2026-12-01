@@ -11,5 +11,11 @@ export default defineConfig({
     outDir: "dist/client",
     emptyOutDir: true,
     chunkSizeWarningLimit: 1000,
+    rollupOptions: {
+      input: {
+        app: fileURLToPath(new URL("./index.html", import.meta.url)),
+        tv: fileURLToPath(new URL("./tv.html", import.meta.url)),
+      },
+    },
   },
 });

@@ -50,7 +50,7 @@ import { EMPTY_MANAGEMENT } from "./management-types";
 import type { ManagementState } from "./management-types";
 import type { StorageInfo } from "./storage";
 import { platformGateway } from "./platform";
-import type { NativePlaybackSnapshot, ResolvedVideo } from "./platform";
+import type { LanSharingStatus, NativePlaybackSnapshot, ResolvedVideo } from "./platform";
 import { canReuseNativePlayer, nativePlayerBounds } from "./native-player";
 import {
   SelectionToolbar,
@@ -144,6 +144,10 @@ function App() {
     playerBackend: "youtube" | "custom";
     theme: ThemePreference;
   } & AccessibilityPreferences | null>(null);
+  const [lanSharing, setLanSharing] = useState<LanSharingStatus | null>(null);
+  const [lanBusy, setLanBusy] = useState(false),
+    [lanStatusLoaded, setLanStatusLoaded] = useState(false),
+    [lanLoadError, setLanLoadError] = useState("");
   const [quality, setQuality] = useState(720),
     [network, setNetwork] = useState(navigator.onLine),
     dialog = useRef<HTMLDialogElement>(null),
@@ -200,6 +204,51 @@ function App() {
     root.dataset.reducedMotion = String(playbackPreferences.reduceMotion);
     root.dataset.strongFocus = String(playbackPreferences.strongFocus);
   }, [playbackPreferences]);
+  useEffect(() => {
+    if (!loaded || view.kind !== "settings" || platformGateway.isAndroid) return;
+    let active = true;
+    void platformGateway.getLanSharing()
+      .then((status) => {
+        if (active) {
+          setLanSharing(status);
+          setLanLoadError("");
+          setLanStatusLoaded(true);
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setLanLoadError(t.lanStartError);
+          setLanStatusLoaded(true);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [loaded, t.lanStartError, view.kind]);
+  async function changeLanSharing(enabled: boolean) {
+    setLanBusy(true);
+    setError("");
+    try {
+      setLanSharing(await platformGateway.setLanSharing(enabled));
+    } catch (reason) {
+      setError(
+        reason instanceof Error &&
+          reason.message.includes("No private local network interface")
+          ? t.lanNoNetwork
+          : t.lanStartError,
+      );
+    } finally {
+      setLanBusy(false);
+    }
+  }
+  async function copyLanValue(value: string) {
+    try {
+      await navigator.clipboard.writeText(value);
+      setNotice(t.lanCopied);
+    } catch {
+      setNotice(t.lanCopyFailed);
+    }
+  }
   useEffect(() => {
     if (platformGateway.isAndroid && activeVideo && activeVideoUsesYouTube)
       void platformGateway.stopNativePlayback().catch(() => {});
@@ -1103,6 +1152,72 @@ function App() {
                   </>
                 )}
               </section>
+              {!platformGateway.isAndroid && (
+                <section>
+                  <h2>{t.lanSharing}</h2>
+                  <p>{t.lanSharingHelp}</p>
+                  <p>{t.lanTrustedNotice}</p>
+                  {lanStatusLoaded && lanSharing ? (
+                    <>
+                      <button
+                        className="button"
+                        type="button"
+                        disabled={lanBusy}
+                        aria-pressed={lanSharing.enabled}
+                        onClick={() =>
+                          void changeLanSharing(!lanSharing.enabled)
+                        }
+                      >
+                        {lanBusy
+                          ? t.working
+                          : lanSharing.enabled
+                            ? t.lanDisable
+                            : t.lanEnable}
+                      </button>
+                      {lanSharing.enabled && (
+                        <div className="lan-sharing-details" aria-live="polite">
+                          <h3>{t.lanAddress}</h3>
+                          <ul>
+                            {lanSharing.urls.map((url) => (
+                              <li key={url}>
+                                <a href={url} target="_blank" rel="noreferrer">
+                                  <code dir="ltr">{url}</code>
+                                </a>
+                                <button
+                                  className="button"
+                                  type="button"
+                                  aria-label={`${t.lanCopyAddress}: ${url}`}
+                                  onClick={() => void copyLanValue(url)}
+                                >
+                                  {t.lanCopyAddress}
+                                </button>
+                              </li>
+                            ))}
+                          </ul>
+                          <p>{t.lanDnsHelp}</p>
+                          {lanSharing.pairingCode && (
+                            <p className="lan-pairing-code">
+                              <span>{t.lanPairingCode}</span>
+                              <strong dir="ltr">{lanSharing.pairingCode}</strong>
+                              <button
+                                className="button"
+                                type="button"
+                                onClick={() =>
+                                  void copyLanValue(lanSharing.pairingCode!)
+                                }
+                              >
+                                {t.lanCopyCode}
+                              </button>
+                            </p>
+                          )}
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <p role="status">{lanLoadError || t.loading}</p>
+                  )}
+                </section>
+              )}
               <section>
                 <h2>{t.transfer}</h2>
                 <p>{t.exportNote}</p>

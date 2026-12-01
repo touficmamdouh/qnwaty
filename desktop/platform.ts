@@ -33,6 +33,11 @@ export type PlaybackProgress = {
   duration: number;
   updatedAt: number;
 };
+export type LanSharingStatus = {
+  enabled: boolean;
+  urls: string[];
+  pairingCode: string | null;
+};
 
 export type DownloadItem = Download & { video: Video };
 export type DownloadResult = { downloads: DownloadItem[] };
@@ -148,6 +153,8 @@ export type PlatformGateway = {
   mutateLibrary(command: LibraryCommand): Promise<LibraryResult>;
   getPreferences(): Promise<PlaybackPreferences>;
   patchPreferences(patch: Partial<PlaybackPreferences>): Promise<PlaybackPreferences>;
+  getLanSharing(): Promise<LanSharingStatus>;
+  setLanSharing(enabled: boolean): Promise<LanSharingStatus>;
   getPlaybackProgress(): Promise<{ progress: PlaybackProgress[] }>;
   savePlaybackProgress(
     progress: Omit<PlaybackProgress, "updatedAt">,
@@ -265,6 +272,14 @@ export function createPlatformGateway(options: GatewayOptions): PlatformGateway 
     mutateLibrary: (command) => call("mutateLibrary", "/api/library", options.platform === "android" ? { command } : command),
     getPreferences: () => call("getPreferences", "/api/preferences"),
     patchPreferences: (patch) => call("patchPreferences", "/api/preferences", options.platform === "android" ? { patch } : patch),
+    getLanSharing: () =>
+      options.platform === "android"
+        ? Promise.resolve({ enabled: false, urls: [], pairingCode: null })
+        : request("/api/lan-sharing"),
+    setLanSharing: (enabled) =>
+      options.platform === "android"
+        ? Promise.reject(new Error("Local network sharing is available on desktop only."))
+        : request("/api/lan-sharing", { enabled }),
     getPlaybackProgress: () => call("getPlaybackProgress", "/api/playback-progress"),
     savePlaybackProgress: (progress) => call("savePlaybackProgress", "/api/playback-progress", options.platform === "android" ? { progress } : progress),
     getDownloads: () => call("getDownloads", "/api/downloads"),

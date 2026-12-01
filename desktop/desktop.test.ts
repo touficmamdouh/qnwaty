@@ -748,8 +748,12 @@ test("imports YouTube playlist snapshots through the authenticated library mutat
 
 test("LAN sharing pairs viewers, limits them to playback, validates peers, and revokes sessions", async () => {
   const dir = await mkdtemp(join(tmpdir(), "qanaaty-lan-http-"));
-  await mkdir(join(dir, "static"));
+  await mkdir(join(dir, "static", "fonts"), { recursive: true });
+  await mkdir(join(dir, "static", "assets"), { recursive: true });
   await writeFile(join(dir, "static/tv.html"), "<h1>TV viewer</h1>");
+  await writeFile(join(dir, "static/favicon.svg"), "<svg />");
+  await writeFile(join(dir, "static/fonts/readex-pro-latin.woff2"), "font");
+  await writeFile(join(dir, "static/assets/tv-app.js"), "console.log('tv')");
   let peerAddress = "192.168.1.25";
   const server = await createDesktopServer({
     dataDir: join(dir, "data"),
@@ -834,6 +838,11 @@ test("LAN sharing pairs viewers, limits them to playback, validates peers, and r
 
     const tvPage = await lanRequest("/tv");
     assert.equal(tvPage.status, 200, await tvPage.text());
+    assert.equal((await lanRequest("/tv.html")).status, 200);
+    assert.equal((await lanRequest("/assets/tv-app.js")).status, 200);
+    assert.equal((await lanRequest("/fonts/readex-pro-latin.woff2")).status, 200);
+    assert.equal((await lanRequest("/favicon.svg")).status, 200);
+    assert.equal((await lanRequest("/index.html")).status, 401);
     assert.equal((await lanRequest("/api/lan/library")).status, 401);
     assert.equal((await pair("not-a-code")).status, 400);
     const wrongHostStatus = await new Promise<number>((resolve, reject) => {
@@ -863,6 +872,8 @@ test("LAN sharing pairs viewers, limits them to playback, validates peers, and r
     const viewerCookie = paired.headers.get("set-cookie")!.split(";")[0]!;
     const viewerGet = (path: string, cookie = viewerCookie) =>
       lanRequest(path, { headers: { cookie } });
+    assert.equal((await viewerGet("/index.html")).status, 403);
+    assert.equal((await viewerGet("/fonts/../index.html")).status, 403);
     const viewerPost = (path: string, data: unknown) =>
       lanRequest(path, {
         method: "POST",
@@ -977,6 +988,45 @@ test("LAN sharing pairs viewers, limits them to playback, validates peers, and r
     assert.equal((await localPost("/api/lan-sharing", { enabled: false })).status, 200);
     await assert.rejects(viewerGet("/api/lan/library"));
     assert.equal((await server.setLanSharing(false)).enabled, false);
+  } finally {
+    await server.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("LAN sharing reports a recoverable error when no local interface is available", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "qanaaty-lan-no-interface-"));
+  await mkdir(join(dir, "static"));
+  await writeFile(join(dir, "static/index.html"), "<h1>Qanaaty</h1>");
+  const server = await createDesktopServer({
+    dataDir: join(dir, "data"),
+    staticDir: join(dir, "static"),
+    schema,
+    tools: { ytDlp: "not-used", deno: "not-used", ffmpeg: "not-used" },
+    lanNetworkDiscovery: () => [],
+  });
+  try {
+    const boot = await fetch(server.url, { redirect: "manual" });
+    const cookie = boot.headers.get("set-cookie")!.split(";")[0]!;
+    const base = new URL(server.url).origin;
+    const status = await fetch(base + "/api/lan-sharing", { headers: { cookie } });
+    assert.deepEqual(await status.json(), {
+      enabled: false,
+      urls: [],
+      pairingCode: null,
+    });
+    const response = await fetch(base + "/api/lan-sharing", {
+      method: "POST",
+      headers: {
+        cookie,
+        origin: base,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ enabled: true }),
+    });
+    assert.equal(response.status, 400);
+    assert.match((await response.json()).error, /No private local network interface/);
+    assert.equal(server.getLanSharingStatus().enabled, false);
   } finally {
     await server.close();
     await rm(dir, { recursive: true, force: true });

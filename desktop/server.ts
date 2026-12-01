@@ -881,7 +881,9 @@ export async function createDesktopServer(options: ServerOptions) {
         ["GET", "HEAD"].includes(req.method ?? "") &&
         (url.pathname === "/tv" ||
           url.pathname === "/tv.html" ||
-          url.pathname.startsWith("/assets/"))
+          url.pathname === "/favicon.svg" ||
+          url.pathname.startsWith("/assets/") ||
+          url.pathname.startsWith("/fonts/"))
       ) {
         const pathname = url.pathname === "/tv" ? "/tv.html" : url.pathname,
           path = staticFile(options.staticDir, pathname);
