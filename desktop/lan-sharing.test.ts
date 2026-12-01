@@ -54,6 +54,15 @@ test("LAN discovery includes usable private IPv4 interfaces and excludes loopbac
   assert.equal(networks[0]?.host, "192.168.1.14");
 });
 
+test("LAN discovery degrades to no interfaces when OS enumeration fails", () => {
+  assert.deepEqual(
+    discoverLanNetworks(undefined, () => {
+      throw new Error("Interface enumeration failed");
+    }),
+    [],
+  );
+});
+
 test("LAN peer validation accepts only addresses on a discovered subnet", () => {
   const networks = discoverLanNetworks(interfaces);
 

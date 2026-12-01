@@ -62,10 +62,18 @@ function ipv4FromSocketAddress(address: string): string | null {
 }
 
 export function discoverLanNetworks(
-  interfaces: LanInterfaces = networkInterfaces() as LanInterfaces,
+  interfaces?: LanInterfaces,
+  interfaceSource: () => LanInterfaces = () =>
+    networkInterfaces() as LanInterfaces,
 ): LanNetwork[] {
+  let available: LanInterfaces;
+  try {
+    available = interfaces ?? interfaceSource();
+  } catch {
+    return [];
+  }
   const found = new Map<string, LanNetwork>();
-  for (const entries of Object.values(interfaces)) {
+  for (const entries of Object.values(available)) {
     for (const entry of entries ?? []) {
       if (entry.internal || (entry.family !== "IPv4" && entry.family !== 4)) {
         continue;

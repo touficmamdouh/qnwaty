@@ -745,3 +745,240 @@ test("imports YouTube playlist snapshots through the authenticated library mutat
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("LAN sharing pairs viewers, limits them to playback, validates peers, and revokes sessions", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "qanaaty-lan-http-"));
+  await mkdir(join(dir, "static"));
+  await writeFile(join(dir, "static/tv.html"), "<h1>TV viewer</h1>");
+  let peerAddress = "192.168.1.25";
+  const server = await createDesktopServer({
+    dataDir: join(dir, "data"),
+    staticDir: join(dir, "static"),
+    schema,
+    tools: { ytDlp: "not-used", deno: "not-used", ffmpeg: "not-used" },
+    lanNetworkDiscovery: () => [
+      {
+        address: "192.168.1.10",
+        netmask: "255.255.255.0",
+        prefixLength: 24,
+        host: "192.168.1.10",
+      },
+    ],
+    lanBindAddress: "127.0.0.1",
+    lanPeerAddress: () => peerAddress,
+    streamResolver: async () => ({
+      url: "https://rr1.googlevideo.com/video?itag=136",
+      height: 360,
+      headers: {},
+    }),
+    streamFetcher: async () =>
+      new Response("stream bytes", {
+        status: 200,
+        headers: { "content-type": "video/mp4" },
+      }),
+  });
+  try {
+    const localOrigin = new URL(server.url).origin;
+    const boot = await fetch(server.url, { redirect: "manual" });
+    const desktopCookie = boot.headers.get("set-cookie")!.split(";")[0]!;
+    const localPost = (path: string, value: unknown) =>
+      fetch(localOrigin + path, {
+        method: "POST",
+        headers: {
+          cookie: desktopCookie,
+          origin: localOrigin,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify(value),
+      });
+
+    const disabled = await fetch(localOrigin + "/api/lan-sharing", {
+      headers: { cookie: desktopCookie },
+    });
+    assert.deepEqual(await disabled.json(), {
+      enabled: false,
+      urls: [],
+      pairingCode: null,
+    });
+    await Promise.all([
+      server.setLanSharing(true),
+      server.setLanSharing(false),
+    ]);
+    assert.equal(server.getLanSharingStatus().enabled, false);
+
+    const enabled = await localPost("/api/lan-sharing", { enabled: true });
+    assert.equal(enabled.status, 200);
+    const status = (await enabled.json()) as {
+      enabled: boolean;
+      urls: string[];
+      pairingCode: string;
+    };
+    assert.equal(status.enabled, true);
+    assert.match(status.pairingCode, /^\d{8}$/);
+    const viewerUrl = new URL(status.urls[0]!);
+    const testOrigin = `http://127.0.0.1:${viewerUrl.port}`;
+    const lanRequest = (path: string, init: RequestInit = {}) =>
+      fetch(testOrigin + path, {
+        ...init,
+        headers: {
+          host: viewerUrl.host,
+          ...(init.headers as Record<string, string> | undefined),
+        },
+      });
+    const pair = (code: string, origin = status.urls[0]!.replace(/\/tv$/, "")) =>
+      lanRequest("/api/lan/pair", {
+        method: "POST",
+        headers: { origin, "content-type": "application/json" },
+        body: JSON.stringify({ code }),
+      });
+
+    const tvPage = await lanRequest("/tv");
+    assert.equal(tvPage.status, 200, await tvPage.text());
+    assert.equal((await lanRequest("/api/lan/library")).status, 401);
+    assert.equal((await pair("not-a-code")).status, 400);
+    const wrongHostStatus = await new Promise<number>((resolve, reject) => {
+      const request = httpRequest(testOrigin + "/api/lan/pair", {
+        method: "POST",
+        headers: {
+          host: "elsewhere.example",
+          origin: "http://elsewhere.example",
+          "content-type": "application/json",
+        },
+      }, (response) => {
+        response.resume();
+        resolve(response.statusCode ?? 0);
+      });
+      request.once("error", reject);
+      request.end(JSON.stringify({ code: status.pairingCode }));
+    });
+    assert.equal(wrongHostStatus, 403);
+    assert.equal((await pair("00000000", "https://outside.example")).status, 403);
+    for (let attempt = 0; attempt < 4; attempt++)
+      assert.equal((await pair("00000000")).status, 401);
+    assert.equal((await pair("00000000")).status, 429);
+
+    peerAddress = "192.168.1.26";
+    const paired = await pair(status.pairingCode);
+    assert.equal(paired.status, 200);
+    const viewerCookie = paired.headers.get("set-cookie")!.split(";")[0]!;
+    const viewerGet = (path: string, cookie = viewerCookie) =>
+      lanRequest(path, { headers: { cookie } });
+    const viewerPost = (path: string, data: unknown) =>
+      lanRequest(path, {
+        method: "POST",
+        headers: {
+          cookie: viewerCookie,
+          origin: status.urls[0]!.replace(/\/tv$/, ""),
+          "content-type": "application/json",
+        },
+        body: JSON.stringify(data),
+      });
+
+    await saveChannel(server.store.db, "local", {
+      ...channel,
+      videos: [
+        ...channel.videos,
+        {
+          ...channel.videos[0]!,
+          id: "BaW_jenozKc",
+          title: "Trashed video",
+        },
+      ],
+    });
+    server.store.sql
+      .prepare(
+        "INSERT INTO playback_progress(owner_id,video_id,position,duration,updated_at) VALUES ('local',?,20,100,1)",
+      )
+      .run("BaW_jenozKc");
+    assert.equal(
+      (
+        await localPost("/api/library", {
+          type: "video.trash",
+          ids: ["BaW_jenozKc"],
+        })
+      ).status,
+      200,
+    );
+    const library = (await (await viewerGet("/api/lan/library")).json()) as any;
+    assert.equal(library.state.videos[0].id, "M7lc1UVf-VE");
+    assert.equal(library.state.videos.some((video: any) => video.id === "BaW_jenozKc"), false);
+    assert.equal("management" in library, false);
+    assert.equal("trash" in library, false);
+    assert.equal((await viewerGet("/api/preferences")).status, 200);
+    const progressBeforeResume = (await (
+      await viewerGet("/api/playback-progress")
+    ).json()) as { progress: Array<{ id: string }> };
+    assert.equal(
+      progressBeforeResume.progress.some((item) => item.id === "BaW_jenozKc"),
+      false,
+    );
+    assert.equal(
+      (await viewerPost("/api/playback-progress", {
+        id: "M7lc1UVf-VE",
+        position: 12,
+        duration: 120,
+      })).status,
+      200,
+    );
+    const resolved = await viewerPost("/api/resolve", { id: "M7lc1UVf-VE" });
+    assert.equal(resolved.status, 200);
+    const source = (await resolved.json() as { src: string }).src;
+    const stream = await viewerGet(source);
+    assert.equal(stream.status, 200);
+    assert.equal(await stream.text(), "stream bytes");
+
+    await writeFile(join(server.store.mediaDir, "lan-video.mp4"), "saved bytes");
+    server.store.sql
+      .prepare(
+        "INSERT INTO downloads(id,title,status,filename,bytes,quality,created) VALUES (?,?,'complete',?,11,360,0)",
+      )
+      .run("M7lc1UVf-VE", "Online video", "lan-video.mp4");
+    const offline = await viewerPost("/api/resolve", { id: "M7lc1UVf-VE" });
+    assert.equal(offline.status, 200);
+    const offlineSource = (await offline.json()) as {
+      offline: boolean;
+      src: string;
+    };
+    assert.equal(offlineSource.offline, true);
+    const saved = await viewerGet(offlineSource.src);
+    assert.equal(saved.status, 200);
+    assert.equal(await saved.text(), "saved bytes");
+
+    for (const path of [
+      "/api/library",
+      "/api/downloads",
+      "/api/storage",
+      "/api/portable",
+    ])
+      assert.equal((await viewerGet(path)).status, 403, path);
+    for (const [path, data] of [
+      ["/api/library", { type: "video.trash", ids: ["M7lc1UVf-VE"] }],
+      ["/api/downloads", { action: "add", id: "M7lc1UVf-VE" }],
+      ["/api/storage", { action: "clean-stopped", ids: ["M7lc1UVf-VE"] }],
+      ["/api/portable", { invalid: true }],
+    ] as const)
+      assert.equal((await viewerPost(path, data)).status, 403, path);
+    assert.equal(
+      (await viewerPost("/api/preferences", { language: "en" })).status,
+      403,
+    );
+    assert.equal(
+      (await lanRequest("/api/lan/library", {
+        headers: { host: viewerUrl.host, cookie: viewerCookie },
+      })).status,
+      200,
+    );
+
+    peerAddress = "10.0.0.4";
+    assert.equal((await viewerGet("/api/lan/library")).status, 403);
+    peerAddress = "203.0.113.4";
+    assert.equal((await viewerGet("/api/lan/library")).status, 403);
+    peerAddress = "192.168.1.26";
+    assert.equal((await localPost("/api/lan-sharing", { enabled: false })).status, 200);
+    await assert.rejects(viewerGet("/api/lan/library"));
+    assert.equal((await server.setLanSharing(false)).enabled, false);
+  } finally {
+    await server.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});

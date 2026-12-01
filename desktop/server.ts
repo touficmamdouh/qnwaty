@@ -1,5 +1,9 @@
-import { createServer } from "node:http";
-import { randomBytes, randomUUID } from "node:crypto";
+import {
+  createServer,
+  type IncomingMessage,
+  type ServerResponse,
+} from "node:http";
+import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { readFile, stat, rm } from "node:fs/promises";
 import { createReadStream, createWriteStream } from "node:fs";
 import { join, extname, basename } from "node:path";
@@ -45,6 +49,13 @@ import type { VideoInput } from "../lib/types.ts";
 import { fetchYouTubePlaylist } from "./youtube-playlist.ts";
 import { saveYouTubePlaylistSnapshot } from "./local-playlist-import.ts";
 import {
+  createPairingCode,
+  discoverLanNetworks,
+  isPeerOnLan,
+  PairingRateLimiter,
+} from "./lan-sharing.ts";
+import type { LanNetwork } from "./lan-sharing.ts";
+import {
   injectAccessibilityPreferences,
   isAccessibilityPreference,
   readAccessibilityPreferences,
@@ -70,6 +81,15 @@ export type ServerOptions = {
   ) => Promise<{ title: string; videos: VideoInput[]; skippedCount: number }>;
   videoFetcher?: typeof fetchVideo;
   streamResolver?: typeof resolveStream;
+  streamFetcher?: typeof fetchStream;
+  lanNetworkDiscovery?: () => LanNetwork[];
+  lanBindAddress?: string;
+  lanPeerAddress?: (remoteAddress: string | undefined) => string | undefined;
+};
+export type LanSharingStatus = {
+  enabled: boolean;
+  urls: string[];
+  pairingCode: string | null;
 };
 const MIME: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -99,11 +119,19 @@ export async function createDesktopServer(options: ServerOptions) {
   const store = openStore(options.dataDir, options.schema),
     downloads = createDownloads(store, options.tools);
   const secret = randomBytes(32).toString("hex"),
-    sessions = new Set<string>(),
+    sessions = new Map<string, "desktop" | "lan-viewer">(),
     streams = new Map<
       string,
       { url: string; headers: Record<string, string>; expires: number }
     >();
+  const internalSession = randomBytes(32).toString("hex"),
+    pairingRateLimiter = new PairingRateLimiter();
+  sessions.set(internalSession, "desktop");
+  let lanServers: ReturnType<typeof createServer>[] = [],
+    lanNetworks: LanNetwork[] = [],
+    lanUrls: string[] = [],
+    lanPairingCode: string | null = null,
+    lanTransition = Promise.resolve();
   const handlers = createHandlers({
     getOwner: async () => "local",
     getDatabase: () => store.db,
@@ -138,7 +166,7 @@ export async function createDesktopServer(options: ServerOptions) {
         url.searchParams.get("key") === secret
       ) {
         const token = randomBytes(32).toString("hex");
-        sessions.add(token);
+        sessions.set(token, "desktop");
         res.writeHead(302, {
           "Set-Cookie": `qanaaty_session=${token}; HttpOnly; SameSite=Strict; Path=/`,
           Location: "/",
@@ -149,7 +177,7 @@ export async function createDesktopServer(options: ServerOptions) {
       const cookie = /\bqanaaty_session=([a-f0-9]{64})(?:;|$)/.exec(
         req.headers.cookie ?? "",
       )?.[1];
-      if (!cookie || !sessions.has(cookie)) {
+      if (!cookie || sessions.get(cookie) !== "desktop") {
         json({ error: "Open Qanaaty from the application launcher." }, 401);
         return;
       }
@@ -216,6 +244,21 @@ export async function createDesktopServer(options: ServerOptions) {
           chunks.push(Buffer.from(chunk));
         }
         body = Buffer.concat(chunks);
+      }
+      if (url.pathname === "/api/lan-sharing") {
+        if (req.method === "GET") {
+          json(getLanSharingStatus());
+          return;
+        }
+        if (req.method !== "POST") {
+          json({ error: "Method not allowed" }, 405);
+          return;
+        }
+        const command = JSON.parse(body!.toString());
+        if (typeof command.enabled !== "boolean")
+          throw new Error("Invalid sharing state");
+        json(await setLanSharing(command.enabled));
+        return;
       }
       if (url.pathname === "/api/preferences") {
         if (body) {
@@ -711,7 +754,7 @@ export async function createDesktopServer(options: ServerOptions) {
           throw new Error("Invalid stream host");
         const controller = new AbortController();
         res.on("close", () => controller.abort());
-        const upstream = await fetchStream(
+        const upstream = await (options.streamFetcher ?? fetchStream)(
           stream,
           req.headers.range,
           controller.signal,
@@ -766,6 +809,373 @@ export async function createDesktopServer(options: ServerOptions) {
     }
   });
   server.requestTimeout = 0;
+
+  function getLanSharingStatus(): LanSharingStatus {
+    return {
+      enabled: lanServers.length > 0,
+      urls: [...lanUrls],
+      pairingCode: lanPairingCode,
+    };
+  }
+
+  async function closeHttpServer(listener: ReturnType<typeof createServer>) {
+    await new Promise<void>((resolve) => {
+      listener.close(() => resolve());
+      listener.closeAllConnections();
+    });
+  }
+
+  async function handleLanRequest(
+    req: IncomingMessage,
+    res: ServerResponse,
+    baseUrl: string,
+  ) {
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("Referrer-Policy", "no-referrer");
+    res.setHeader(
+      "Content-Security-Policy",
+      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https://i.ytimg.com data:; media-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+    );
+    const json = (value: unknown, status = 200) => {
+      res.writeHead(status, { "Content-Type": "application/json" });
+      res.end(JSON.stringify(value));
+    };
+    try {
+      const peerAddress =
+        options.lanPeerAddress?.(req.socket.remoteAddress) ??
+        req.socket.remoteAddress;
+      if (!peerAddress || !isPeerOnLan(peerAddress, lanNetworks)) {
+        json({ error: "Peer is outside the local network" }, 403);
+        return;
+      }
+      const expectedOrigin = new URL(baseUrl);
+      if (req.headers.host !== expectedOrigin.host) {
+        json({ error: "Invalid host" }, 403);
+        return;
+      }
+      const url = new URL(req.url ?? "/", baseUrl);
+      if (url.origin !== baseUrl) {
+        json({ error: "Invalid host" }, 403);
+        return;
+      }
+      if (!["GET", "HEAD", "POST"].includes(req.method ?? "")) {
+        json({ error: "Method not allowed" }, 405);
+        return;
+      }
+      if (
+        req.method === "POST" &&
+        ((req.headers.origin !== undefined &&
+          req.headers.origin !== expectedOrigin.origin) ||
+          req.headers["sec-fetch-site"] === "cross-site")
+      ) {
+        json({ error: "Invalid origin" }, 403);
+        return;
+      }
+      if (req.method === "GET" && url.pathname === "/") {
+        res.writeHead(302, { Location: "/tv" });
+        res.end();
+        return;
+      }
+      if (
+        ["GET", "HEAD"].includes(req.method ?? "") &&
+        (url.pathname === "/tv" ||
+          url.pathname === "/tv.html" ||
+          url.pathname.startsWith("/assets/"))
+      ) {
+        const pathname = url.pathname === "/tv" ? "/tv.html" : url.pathname,
+          path = staticFile(options.staticDir, pathname);
+        if (!path) {
+          json({ error: "Not found" }, 404);
+          return;
+        }
+        const data = await readFile(path);
+        const responseData =
+          extname(path) === ".html"
+            ? Buffer.from(
+                injectAccessibilityPreferences(
+                  injectThemePreference(
+                    data.toString("utf8"),
+                    readThemePreference(store.sql),
+                  ),
+                  readAccessibilityPreferences(store.sql),
+                ),
+              )
+            : data;
+        res.writeHead(200, {
+          "Content-Type": MIME[extname(path)] ?? "application/octet-stream",
+        });
+        res.end(req.method === "HEAD" ? undefined : responseData);
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/lan/pair") {
+        if (!pairingRateLimiter.allow(peerAddress)) {
+          json({ error: "Too many pairing attempts. Wait a minute and retry." }, 429);
+          return;
+        }
+        if (!req.headers["content-type"]?.startsWith("application/json")) {
+          json({ error: "JSON required" }, 415);
+          return;
+        }
+        const chunks: Buffer[] = [];
+        let size = 0;
+        for await (const chunk of req) {
+          size += chunk.length;
+          if (size > 10_000) {
+            json({ error: "Request too large" }, 413);
+            return;
+          }
+          chunks.push(Buffer.from(chunk));
+        }
+        let command: { code?: unknown };
+        try {
+          command = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+        } catch {
+          json({ error: "Invalid pairing request" }, 400);
+          return;
+        }
+        if (typeof command.code !== "string" || !/^\d{8}$/.test(command.code)) {
+          json({ error: "Pairing code must contain eight digits" }, 400);
+          return;
+        }
+        const supplied = Buffer.from(command.code),
+          expected = Buffer.from(lanPairingCode ?? "00000000");
+        if (
+          !lanPairingCode ||
+          supplied.length !== expected.length ||
+          !timingSafeEqual(supplied, expected)
+        ) {
+          json({ error: "Pairing code is incorrect" }, 401);
+          return;
+        }
+        const token = randomBytes(32).toString("hex");
+        sessions.set(token, "lan-viewer");
+        res.writeHead(200, {
+          "Content-Type": "application/json",
+          "Set-Cookie": `qanaaty_viewer=${token}; HttpOnly; SameSite=Strict; Path=/`,
+        });
+        res.end(JSON.stringify({ ok: true }));
+        return;
+      }
+
+      const viewerToken = /\bqanaaty_viewer=([a-f0-9]{64})(?:;|$)/.exec(
+        req.headers.cookie ?? "",
+      )?.[1];
+      if (!viewerToken || sessions.get(viewerToken) !== "lan-viewer") {
+        json({ error: "Pair this device to browse the library" }, 401);
+        return;
+      }
+
+      const path = url.pathname,
+        allowed =
+          (req.method === "GET" &&
+            [
+              "/api/lan/library",
+              "/api/preferences",
+              "/api/playback-progress",
+            ].includes(path)) ||
+          (req.method === "POST" &&
+            ["/api/playback-progress", "/api/resolve"].includes(path)) ||
+          (["GET", "HEAD"].includes(req.method ?? "") &&
+            (/^\/media\/file\/[A-Za-z0-9_-]{11}$/.test(path) ||
+              /^\/media\/stream\/[a-f0-9]{48}$/.test(path)));
+      if (!allowed) {
+        json({ error: "This action is available on the desktop app only" }, 403);
+        return;
+      }
+
+      let body: Buffer | undefined,
+        command: Record<string, unknown> | undefined;
+      if (req.method === "POST") {
+        if (!req.headers["content-type"]?.startsWith("application/json")) {
+          json({ error: "JSON required" }, 415);
+          return;
+        }
+        const chunks: Buffer[] = [];
+        let size = 0;
+        for await (const chunk of req) {
+          size += chunk.length;
+          if (size > 2_000_000) {
+            json({ error: "Request too large" }, 413);
+            return;
+          }
+          chunks.push(Buffer.from(chunk));
+        }
+        body = Buffer.concat(chunks);
+        try {
+          command = JSON.parse(body.toString("utf8"));
+        } catch {
+          json({ error: "Invalid JSON" }, 400);
+          return;
+        }
+      }
+
+      if (path === "/api/lan/library") {
+        const response = await fetch(origin + "/api/library", {
+          headers: { cookie: `qanaaty_session=${internalSession}` },
+        });
+        const library = (await response.json()) as { state?: unknown };
+        json({ state: library.state }, response.status);
+        return;
+      }
+      if (path === "/api/playback-progress" && req.method === "GET") {
+        const [response, library] = await Promise.all([
+          fetch(origin + path, {
+            headers: { cookie: `qanaaty_session=${internalSession}` },
+          }),
+          readManagedLibrary(store),
+        ]);
+        const data = (await response.json()) as {
+          progress?: Array<{ id: string }>;
+        };
+        const activeIds = new Set(library.state.videos.map((video) => video.id));
+        json(
+          {
+            progress: (data.progress ?? []).filter((item) =>
+              activeIds.has(item.id),
+            ),
+          },
+          response.status,
+        );
+        return;
+      }
+
+      if (
+        (path === "/api/resolve" || path === "/api/playback-progress") &&
+        req.method === "POST" &&
+        typeof command?.id === "string" &&
+        VIDEO_ID.test(command.id)
+      ) {
+        const library = await readManagedLibrary(store);
+        if (!library.state.videos.some((video) => video.id === command!.id)) {
+          json({ error: "Video is not in the active library" }, 404);
+          return;
+        }
+      }
+      const fileMatch = /^\/media\/file\/([A-Za-z0-9_-]{11})$/.exec(path);
+      if (fileMatch) {
+        const library = await readManagedLibrary(store);
+        if (!library.state.videos.some((video) => video.id === fileMatch[1])) {
+          json({ error: "Video is not in the active library" }, 404);
+          return;
+        }
+      }
+
+      const localHeaders: Record<string, string> = {
+        cookie: `qanaaty_session=${internalSession}`,
+      };
+      if (req.headers.range) localHeaders.range = req.headers.range;
+      if (body) {
+        localHeaders.origin = origin;
+        localHeaders["content-type"] = "application/json";
+      }
+      const response = await fetch(origin + path + url.search, {
+        method: req.method,
+        headers: localHeaders,
+        ...(body ? { body: body.toString("utf8") } : {}),
+      });
+      const responseHeaders: Record<string, string> = {};
+      for (const name of [
+        "content-type",
+        "content-length",
+        "content-range",
+        "accept-ranges",
+      ]) {
+        const value = response.headers.get(name);
+        if (value) responseHeaders[name] = value;
+      }
+      res.writeHead(response.status, responseHeaders);
+      if (req.method === "HEAD" || !response.body) {
+        res.end();
+        return;
+      }
+      await pipeline(Readable.fromWeb(response.body as any), res);
+    } catch (error) {
+      if (!res.headersSent) {
+        json(
+          { error: error instanceof Error ? error.message : "Operation failed" },
+          400,
+        );
+      } else {
+        res.destroy();
+      }
+    }
+  }
+
+  function setLanSharing(enabled: boolean): Promise<LanSharingStatus> {
+    const transition = lanTransition.then(() => applyLanSharing(enabled));
+    lanTransition = transition.then(
+      () => undefined,
+      () => undefined,
+    );
+    return transition;
+  }
+
+  async function applyLanSharing(enabled: boolean): Promise<LanSharingStatus> {
+    if (!enabled) {
+      const closing = lanServers;
+      lanServers = [];
+      lanNetworks = [];
+      lanUrls = [];
+      lanPairingCode = null;
+      for (const [token, role] of sessions)
+        if (role === "lan-viewer") sessions.delete(token);
+      await Promise.all(closing.map(closeHttpServer));
+      return getLanSharingStatus();
+    }
+    if (lanServers.length) return getLanSharingStatus();
+
+    const networks = (options.lanNetworkDiscovery ?? discoverLanNetworks)();
+    if (!networks.length)
+      throw new Error("No private local network interface is available");
+
+    const uniqueNetworks = [
+      ...new Map(networks.map((network) => [network.address, network])).values(),
+    ];
+    const started: ReturnType<typeof createServer>[] = [],
+      urls: string[] = [];
+    try {
+      for (const network of uniqueNetworks) {
+        if (
+          network.host !== network.address ||
+          !isPeerOnLan(network.address, [network])
+        )
+          continue;
+        let baseUrl = "";
+        const listener = createServer((req, res) =>
+          void handleLanRequest(req, res, baseUrl),
+        );
+        listener.requestTimeout = 0;
+        await new Promise<void>((resolve, reject) => {
+          listener.once("error", reject);
+          listener.listen(
+            0,
+            options.lanBindAddress ?? network.address,
+            () => resolve(),
+          );
+        });
+        const address = listener.address();
+        if (!address || typeof address === "string")
+          throw new Error("No local network address");
+        const advertisedHost = options.lanBindAddress ?? network.host;
+        baseUrl = `http://${advertisedHost}:${address.port}`;
+        started.push(listener);
+        urls.push(`http://${advertisedHost}:${address.port}/tv`);
+      }
+    } catch (error) {
+      await Promise.all(started.map(closeHttpServer));
+      throw error;
+    }
+    if (!started.length)
+      throw new Error("No private local network interface is available");
+    lanNetworks = uniqueNetworks;
+    lanServers = started;
+    lanUrls = urls;
+    lanPairingCode = createPairingCode();
+    return getLanSharingStatus();
+  }
+
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
     server.listen(options.port ?? 0, "127.0.0.1", () => resolve());
@@ -778,7 +1188,10 @@ export async function createDesktopServer(options: ServerOptions) {
   return {
     url: `${origin}/?key=${secret}`,
     store,
+    getLanSharingStatus,
+    setLanSharing,
     async close() {
+      await setLanSharing(false);
       await downloads.close();
       await new Promise<void>((resolve) => {
         server.close(() => resolve());
