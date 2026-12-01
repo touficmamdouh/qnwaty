@@ -58,7 +58,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--focus); out
 .tv-empty-mark { display: grid; place-items: center; width: 54px; height: 54px; color: var(--action-text); background: var(--action-soft); border-radius: 16px; }
 .tv-empty-mark svg { width: 26px; height: 26px; }
 .tv-error { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin: 0 0 20px; padding: 13px 16px; color: var(--error-text); background: var(--error-bg); border: 1px solid var(--error-border); border-radius: 12px; }
-.tv-error button { min-height: 40px; padding: 7px 12px; color: inherit; background: transparent; border: 1px solid currentColor; border-radius: 8px; cursor: pointer; }
+.tv-error button { min-height: 44px; padding: 7px 12px; color: inherit; background: transparent; border: 1px solid currentColor; border-radius: 8px; cursor: pointer; }
 .tv-player { max-width: 1500px; margin: 24px auto 0; padding: 0 clamp(18px, 4vw, 64px); scroll-margin-top: 100px; }
 .tv-player-heading { display: flex; justify-content: space-between; align-items: start; gap: 18px; padding: 18px 0 14px; }
 .tv-player-heading h2 { margin: 4px 0; font-size: clamp(1.1rem, 2.3vw, 1.65rem); line-height: 1.4; }
