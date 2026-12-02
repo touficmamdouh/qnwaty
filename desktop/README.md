@@ -7,14 +7,14 @@ An independent local video library with Arabic and English interfaces, channel g
 Target: Linux Mint 22 / Ubuntu 24.04, x86_64. The desktop environment, glibc 2.39+, graphics/audio drivers and CA certificates come from the host. Electron 45.5.0, SQLite, yt-dlp, Deno, FFmpeg and Readex Pro are bundled.
 
 ```sh
-chmod +x Qanaaty-0.2.11-x86_64.AppImage
-./Qanaaty-0.2.11-x86_64.AppImage
+chmod +x Qanaaty-0.2.12-x86_64.AppImage
+./Qanaaty-0.2.12-x86_64.AppImage
 ```
 
 If FUSE is unavailable:
 
 ```sh
-./Qanaaty-0.2.11-x86_64.AppImage --appimage-extract-and-run
+./Qanaaty-0.2.12-x86_64.AppImage --appimage-extract-and-run
 ```
 
 Use the Language selector to switch between العربية and English. Data is normally under Electron's userData directory (`~/.config/Qanaaty/library` on this Linux target), separate from the application file. Keep that directory backed up. Removing or replacing the AppImage does not erase the library.
@@ -75,4 +75,8 @@ Default viewing quality is saved in Settings independently of download quality. 
 
 The independent **Qanaaty player** is the default for online videos. In Settings → Player settings, choose YouTube if you prefer its embedded player. The next video you open uses that choice. Downloaded videos always use the local player. YouTube manages its own quality, speed and captions; the saved viewing-quality maximum applies only to Qanaaty’s player. The local streaming proxy follows up to three HTTPS redirects within Google’s video CDN, preserving byte ranges for seeking, and rejects redirects to other hosts.
 
+The local-network viewer uses YouTube's embedded player to avoid separate audio/video stream synchronization. It saves viewing progress and offers a direct YouTube link when embedding is unavailable.
+
 مشغل قنواتي هو الافتراضي لفيديوهات الإنترنت. من الإعدادات ← إعدادات المشغل اختر YouTube لو تفضّل مشغله المضمّن. التغيير يُطبّق على الفيديو التالي. الفيديوهات المنزّلة تعمل محليًا دائمًا. جودة YouTube تُضبط من أدواته؛ إعداد الجودة المحفوظ يخص مشغل قنواتي.
+
+يستخدم العرض على الشبكة المحلية مشغل YouTube المضمّن لتجنب فصل الصوت عن الصورة، ويحفظ تقدم المشاهدة ويوفر رابطًا مباشرًا عند منع التضمين.
