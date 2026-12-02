@@ -7,14 +7,14 @@ An independent local video library with Arabic and English interfaces, channel g
 Target: Linux Mint 22 / Ubuntu 24.04, x86_64. The desktop environment, glibc 2.39+, graphics/audio drivers and CA certificates come from the host. Electron 45.5.0, SQLite, yt-dlp, Deno, FFmpeg and Readex Pro are bundled.
 
 ```sh
-chmod +x Qanaaty-0.2.12-x86_64.AppImage
-./Qanaaty-0.2.12-x86_64.AppImage
+chmod +x Qanaaty-0.2.13-x86_64.AppImage
+./Qanaaty-0.2.13-x86_64.AppImage
 ```
 
 If FUSE is unavailable:
 
 ```sh
-./Qanaaty-0.2.12-x86_64.AppImage --appimage-extract-and-run
+./Qanaaty-0.2.13-x86_64.AppImage --appimage-extract-and-run
 ```
 
 Use the Language selector to switch between العربية and English. Data is normally under Electron's userData directory (`~/.config/Qanaaty/library` on this Linux target), separate from the application file. Keep that directory backed up. Removing or replacing the AppImage does not erase the library.

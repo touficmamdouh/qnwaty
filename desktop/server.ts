@@ -894,6 +894,8 @@ export async function createDesktopServer(options: ServerOptions) {
         ["GET", "HEAD"].includes(req.method ?? "") &&
         (url.pathname === "/tv" ||
           url.pathname === "/tv.html" ||
+          url.pathname === "/tv-legacy-player.js" ||
+          url.pathname === "/tv-legacy.js" ||
           url.pathname === "/favicon.svg" ||
           url.pathname.startsWith("/assets/") ||
           url.pathname.startsWith("/fonts/"))

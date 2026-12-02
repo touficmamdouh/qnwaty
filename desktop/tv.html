@@ -7,9 +7,76 @@
     <meta name="theme-color" content="#111318" />
     <title>قنواتي · المشاهدة على الشبكة</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <style>
+      #tv-legacy { display: none; min-height: 100vh; padding: 18px; color: #f1f2f5; background: #111318; font: 16px/1.5 Arial, Tahoma, sans-serif; }
+      #tv-legacy * { box-sizing: border-box; }
+      #tv-legacy .legacy-header { display: table; width: 100%; margin-bottom: 24px; padding-bottom: 16px; border-bottom: 1px solid #363b46; }
+      #tv-legacy .legacy-brand, #tv-legacy .legacy-search-form, #tv-legacy .legacy-header > div:last-child { display: table-cell; vertical-align: middle; }
+      #tv-legacy .legacy-brand { width: 23%; }
+      #tv-legacy .legacy-brand strong, #tv-legacy .legacy-brand span { display: block; }
+      #tv-legacy .legacy-brand strong { font-size: 24px; }
+      #tv-legacy .legacy-brand span, #tv-legacy .legacy-channel { color: #b0b5bf; }
+      #tv-legacy .legacy-search-form { width: 54%; padding: 0 16px; }
+      #tv-legacy .legacy-header > div:last-child { width: 23%; text-align: end; }
+      #tv-legacy .legacy-button, #tv-legacy .legacy-nav-button { min-height: 44px; margin: 3px; padding: 8px 13px; color: #f1f2f5; background: #22262f; border: 1px solid #747d8b; border-radius: 8px; font: inherit; cursor: pointer; }
+      #tv-legacy .legacy-primary { background: #c63e49; border-color: #c63e49; }
+      #tv-legacy .legacy-search { width: 75%; min-height: 46px; padding: 8px 12px; color: #f1f2f5; background: #22262f; border: 1px solid #747d8b; border-radius: 8px; font: inherit; }
+      #tv-legacy .legacy-layout { display: table; width: 100%; }
+      #tv-legacy .legacy-nav, #tv-legacy .legacy-main { display: table-cell; vertical-align: top; }
+      #tv-legacy .legacy-nav { width: 250px; padding: 0 16px; }
+      #tv-legacy .legacy-nav-section { margin-bottom: 20px; }
+      #tv-legacy .legacy-nav-section h2 { margin: 0 4px 8px; color: #b0b5bf; font-size: 16px; }
+      #tv-legacy .legacy-nav-button { display: block; width: 100%; text-align: start; overflow: hidden; text-overflow: ellipsis; }
+      #tv-legacy .legacy-nav-button.is-active { color: #ffc2c7; background: #2a1c20; border-color: #c63e49; }
+      #tv-legacy .legacy-main { width: auto; }
+      #tv-legacy .legacy-heading { margin: 0 0 18px; font-size: 30px; }
+      #tv-legacy .legacy-grid { font-size: 0; }
+      #tv-legacy .legacy-card { display: inline-block; width: 24%; margin: .5%; overflow: hidden; vertical-align: top; color: #f1f2f5; background: #1a1d24; border: 1px solid #363b46; border-radius: 12px; font-size: 16px; }
+      #tv-legacy .legacy-thumb-button { position: relative; display: block; width: 100%; padding: 0; overflow: hidden; background: #080a0d; border: 0; cursor: pointer; }
+      #tv-legacy .legacy-thumb { display: block; width: 100%; height: auto; min-height: 120px; }
+      #tv-legacy .legacy-duration { position: absolute; right: 8px; bottom: 8px; padding: 2px 6px; color: #fff; background: #111; border-radius: 4px; }
+      #tv-legacy .legacy-play { position: absolute; top: 50%; left: 50%; padding: 10px 15px; color: #fff; background: #c63e49; border-radius: 50%; transform: translate(-50%, -50%); }
+      #tv-legacy .legacy-card-copy { padding: 12px; }
+      #tv-legacy .legacy-card-copy strong, #tv-legacy .legacy-card-copy span { display: block; margin: 6px 0; }
+      #tv-legacy .legacy-status { display: inline-block !important; padding: 2px 8px; color: #f0d6a2; background: #3a3223; border-radius: 20px; font-size: 13px; }
+      #tv-legacy .legacy-player { margin-bottom: 22px; padding: 12px; background: #1a1d24; border: 1px solid #363b46; border-radius: 12px; }
+      #tv-legacy .legacy-player:fullscreen, #tv-legacy .legacy-player:-webkit-full-screen, #tv-legacy .legacy-player:-moz-full-screen { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 2147483647; display: block; width: 100vw; height: 100vh; max-height: none; margin: 0; padding: 0; overflow: hidden; background: #000; border: 0; border-radius: 0; }
+      #tv-legacy .legacy-player:fullscreen .legacy-player-head, #tv-legacy .legacy-player:-webkit-full-screen .legacy-player-head, #tv-legacy .legacy-player:-moz-full-screen .legacy-player-head, #tv-legacy .legacy-player:fullscreen .legacy-player-controls, #tv-legacy .legacy-player:-webkit-full-screen .legacy-player-controls, #tv-legacy .legacy-player:-moz-full-screen .legacy-player-controls, #tv-legacy .legacy-player:fullscreen .legacy-youtube, #tv-legacy .legacy-player:-webkit-full-screen .legacy-youtube, #tv-legacy .legacy-player:-moz-full-screen .legacy-youtube { display: none; }
+      #tv-legacy .legacy-player:fullscreen .legacy-iframe, #tv-legacy .legacy-player:-webkit-full-screen .legacy-iframe, #tv-legacy .legacy-player:-moz-full-screen .legacy-iframe { width: 100vw; height: 100vh; max-height: none; }
+      #tv-legacy .legacy-player-head { display: table; width: 100%; margin-bottom: 10px; }
+      #tv-legacy .legacy-player-head strong, #tv-legacy .legacy-player-head button { display: table-cell; vertical-align: middle; }
+      #tv-legacy .legacy-player-head button { float: left; }
+      #tv-legacy .legacy-iframe { display: block; width: 100%; height: 56vw; max-height: 72vh; background: #000; border: 0; }
+      #tv-legacy .legacy-player-controls { margin-top: 10px; padding: 12px; background: #22262f; border: 1px solid #363b46; border-radius: 8px; }
+      #tv-legacy .legacy-progress-row { display: table; width: 100%; table-layout: fixed; color: #d9dde5; font-size: 14px; }
+      #tv-legacy .legacy-progress-row span { display: table-cell; width: 54px; vertical-align: middle; text-align: center; font-variant-numeric: tabular-nums; }
+      #tv-legacy .legacy-progress-row input { display: table-cell; width: 100%; vertical-align: middle; }
+      #tv-legacy .legacy-control-row { margin-top: 8px; text-align: center; }
+      #tv-legacy .legacy-control-row > button, #tv-legacy .legacy-volume-control { display: inline-block; vertical-align: middle; }
+      #tv-legacy .legacy-control-row .legacy-button { min-width: 54px; }
+      #tv-legacy .legacy-control-row .legacy-button:disabled { opacity: .55; }
+      #tv-legacy .legacy-volume-control { margin: 3px 8px; color: #d9dde5; }
+      #tv-legacy .legacy-volume-control input { width: 110px; margin-left: 6px; vertical-align: middle; }
+      #tv-legacy .legacy-player-help { margin: 10px 3px 0; color: #b0b5bf; font-size: 14px; }
+      #tv-legacy .legacy-more { display: block; min-width: 180px; margin: 18px auto; }
+      #tv-legacy .legacy-youtube { display: inline-block; margin-top: 10px; color: #ffc2c7; }
+      #tv-legacy .legacy-message, #tv-legacy .legacy-error { padding: 18px; color: #ffb4bd; background: #351d22; border: 1px solid #70323e; border-radius: 10px; }
+      #tv-legacy .legacy-pair { max-width: 600px; margin: 10vh auto; padding: 28px; background: #1a1d24; border: 1px solid #363b46; border-radius: 16px; }
+      #tv-legacy .legacy-pair h1 { margin: 8px 0; }
+      #tv-legacy .legacy-pair label, #tv-legacy .legacy-pair input { display: block; width: 100%; margin: 8px 0; }
+      #tv-legacy .legacy-pair input { min-height: 48px; padding: 10px; color: #f1f2f5; background: #22262f; border: 1px solid #747d8b; border-radius: 8px; font-size: 22px; text-align: center; }
+      #tv-legacy .legacy-eyebrow { color: #ffc2c7; }
+      @media (max-width: 1100px) { #tv-legacy .legacy-card { width: 32%; } }
+      @media (max-width: 760px) { #tv-legacy .legacy-header, #tv-legacy .legacy-brand, #tv-legacy .legacy-search-form, #tv-legacy .legacy-header > div:last-child, #tv-legacy .legacy-layout, #tv-legacy .legacy-nav, #tv-legacy .legacy-main { display: block; width: 100%; } #tv-legacy .legacy-search-form { padding: 12px 0; } #tv-legacy .legacy-nav { padding: 0 0 12px; } #tv-legacy .legacy-nav-section { display: inline-block; width: 48%; vertical-align: top; } #tv-legacy .legacy-nav-button { width: 96%; } #tv-legacy .legacy-card { width: 48%; } }
+      @media (max-width: 440px) { #tv-legacy { padding: 12px; } #tv-legacy .legacy-card { width: 98%; } #tv-legacy .legacy-control-row .legacy-button { min-width: 44px; margin: 2px; padding: 7px; font-size: 14px; } #tv-legacy .legacy-volume-control input { width: 80px; } }
+    </style>
   </head>
   <body>
     <div id="tv-root"></div>
+    <div id="tv-legacy" aria-live="polite"></div>
+    <!-- Legacy TV browsers do not understand type="module"; keep this classic fallback. -->
+    <script nomodule src="/tv-legacy-player.js"></script>
+    <script nomodule src="/tv-legacy.js"></script>
     <script type="module" src="/tv-client.tsx"></script>
   </body>
 </html>

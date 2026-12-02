@@ -751,6 +751,8 @@ test("LAN sharing pairs viewers, limits them to playback, validates peers, and r
   await mkdir(join(dir, "static", "fonts"), { recursive: true });
   await mkdir(join(dir, "static", "assets"), { recursive: true });
   await writeFile(join(dir, "static/tv.html"), "<h1>TV viewer</h1>");
+  await writeFile(join(dir, "static/tv-legacy-player.js"), "console.log('legacy tv player')");
+  await writeFile(join(dir, "static/tv-legacy.js"), "console.log('legacy tv')");
   await writeFile(join(dir, "static/favicon.svg"), "<svg />");
   await writeFile(join(dir, "static/fonts/readex-pro-latin.woff2"), "font");
   await writeFile(join(dir, "static/assets/tv-app.js"), "console.log('tv')");
@@ -848,6 +850,12 @@ test("LAN sharing pairs viewers, limits them to playback, validates peers, and r
     assert.match(csp, /script-src 'self' https:\/\/www\.youtube\.com/);
     assert.match(csp, /frame-src https:\/\/www\.youtube\.com https:\/\/www\.youtube-nocookie\.com/);
     assert.equal((await lanRequest("/tv.html")).status, 200);
+    const legacyPlayerScript = await lanRequest("/tv-legacy-player.js");
+    assert.equal(legacyPlayerScript.status, 200);
+    assert.match(legacyPlayerScript.headers.get("content-type") ?? "", /javascript/);
+    const legacyScript = await lanRequest("/tv-legacy.js");
+    assert.equal(legacyScript.status, 200);
+    assert.match(legacyScript.headers.get("content-type") ?? "", /javascript/);
     assert.equal((await lanRequest("/assets/tv-app.js")).status, 200);
     assert.equal((await lanRequest("/fonts/readex-pro-latin.woff2")).status, 200);
     assert.equal((await lanRequest("/favicon.svg")).status, 200);
