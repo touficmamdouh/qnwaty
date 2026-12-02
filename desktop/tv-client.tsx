@@ -4,8 +4,9 @@ import { Film, Search, Tv, X } from "lucide-react";
 import type { LibraryState, Video } from "../lib/types.ts";
 import { dictionary, type Language } from "./i18n.ts";
 import { filterViewerLibrary } from "./tv-library.ts";
+import { TvYouTubePlayer } from "./tv-youtube-player.tsx";
 import { formatDuration, watchState } from "./video-presentation.ts";
-import type { PlaybackProgress, PlaybackPreferences, ResolvedVideo } from "./platform.ts";
+import type { PlaybackProgress, PlaybackPreferences } from "./platform.ts";
 import "../app/fonts.css";
 import "./tv.css";
 
@@ -22,7 +23,6 @@ function normalizePairingDigits(value: string) {
 type View = { kind: "all" | "new" | "continue" | "watched" | "channel" | "group" | "playlist"; id?: string };
 type ProgressMap = Record<string, PlaybackProgress>;
 type LibraryReply = { state: LibraryState };
-type ResolveReply = ResolvedVideo;
 type ProgressReply = { progress: PlaybackProgress[] };
 
 function App() {
@@ -43,13 +43,8 @@ function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [activeVideo, setActiveVideo] = useState<Video | null>(null);
-  const [source, setSource] = useState<ResolvedVideo | null>(null);
-  const [resolving, setResolving] = useState(false);
   const [playbackError, setPlaybackError] = useState(false);
-  const [playerMessage, setPlayerMessage] = useState("");
   const t = dictionary(language);
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const audioRef = useRef<HTMLAudioElement>(null);
   const lastProgressWrite = useRef<Record<string, number>>({});
   const mounted = useRef(true);
 
@@ -178,23 +173,10 @@ function App() {
         ? library.playlists.find((playlist) => playlist.id === view.id)?.name ?? t.playlists
         : t[view.kind === "all" ? "all" : view.kind === "new" ? "newVideos" : view.kind === "continue" ? "continueWatching" : "watched"];
 
-  const openVideo = async (video: Video) => {
+  const openVideo = (video: Video) => {
     setActiveVideo(video);
-    setSource(null);
     setPlaybackError(false);
-    setPlayerMessage("");
-    setResolving(true);
-    try {
-      const resolved = await request<ResolveReply>("/api/resolve", {
-        method: "POST", body: JSON.stringify({ id: video.id }),
-      });
-      setSource(resolved);
-      setTimeout(() => document.getElementById("tv-player")?.scrollIntoView({ behavior: "smooth", block: "start" }), 40);
-    } catch {
-      setPlaybackError(true);
-    } finally {
-      setResolving(false);
-    }
+    setTimeout(() => document.getElementById("tv-player")?.scrollIntoView({ behavior: "smooth", block: "start" }), 40);
   };
 
   const saveProgress = useCallback((id: string, position: number, duration: number, force = false) => {
@@ -215,12 +197,7 @@ function App() {
   }, [request]);
 
   const closePlayer = () => {
-    const element = videoRef.current;
-    if (activeVideo && element && Number.isFinite(element.duration))
-      saveProgress(activeVideo.id, element.currentTime, element.duration, true);
-    audioRef.current?.pause();
     setActiveVideo(null);
-    setSource(null);
   };
 
   const toggleLanguage = () => {
@@ -234,18 +211,6 @@ function App() {
   const selectView = (next: View) => {
     setVisibleLimit(48);
     setView(next);
-  };
-
-  const syncAudio = (force = false) => {
-    const video = videoRef.current, audio = audioRef.current;
-    if (!video || !audio) return;
-    audio.playbackRate = video.playbackRate;
-    audio.volume = video.volume;
-    audio.muted = video.muted;
-    if (audio.readyState >= HTMLMediaElement.HAVE_METADATA && Number.isFinite(video.currentTime)) {
-      const target = Number.isFinite(audio.duration) ? Math.min(video.currentTime, Math.max(0, audio.duration - 0.05)) : video.currentTime;
-      if (force || Math.abs(audio.currentTime - target) > 0.45) audio.currentTime = target;
-    }
   };
 
   if (!paired) return <main className="tv-pair-page">
@@ -274,23 +239,16 @@ function App() {
     {activeVideo && <section className="tv-player" id="tv-player" aria-label={t.player}>
       <div className="tv-player-heading"><div><span className="tv-eyebrow">{t.tvNowPlaying}</span><h2>{activeVideo.title}</h2><p>{activeVideo.channelTitle}</p></div><button className="tv-close" type="button" onClick={closePlayer} aria-label={t.closePlayer}><X aria-hidden="true" /></button></div>
       <div className="tv-media-frame">
-        {source ? <>
-          {source.audioSrc && <audio ref={audioRef} src={source.audioSrc} preload="auto" hidden aria-hidden="true" onLoadedMetadata={() => syncAudio(true)} onCanPlay={() => { const video = videoRef.current; if (video && !video.paused) { syncAudio(true); void audioRef.current?.play().catch(() => setPlaybackError(true)); } }} onError={() => setPlaybackError(true)} />}
-          <video ref={videoRef} key={`${activeVideo.id}:${source.src}`} src={source.src} controls autoPlay playsInline preload="metadata" width="1280" height="720" aria-label={`${t.player}: ${activeVideo.title}`} onLoadedMetadata={(event) => {
-            const element = event.currentTarget, startAt = progress[activeVideo.id]?.position ?? 0;
-            if (startAt > 1) element.currentTime = Math.min(startAt, Math.max(0, element.duration - 0.1));
-            syncAudio(true);
-            void element.play().catch(() => setPlayerMessage(t.tvPressPlay));
-          }} onTimeUpdate={(event) => {
-            const element = event.currentTarget;
-            if (Number.isFinite(element.duration)) saveProgress(activeVideo.id, element.currentTime, element.duration);
-            syncAudio();
-          }} onPlay={() => { syncAudio(true); if (audioRef.current) void audioRef.current.play().catch(() => setPlaybackError(true)); setPlayerMessage(""); }} onPause={(event) => { audioRef.current?.pause(); const element = event.currentTarget; if (Number.isFinite(element.duration)) saveProgress(activeVideo.id, element.currentTime, element.duration, true); }} onSeeking={() => syncAudio(true)} onSeeked={() => syncAudio(true)} onRateChange={() => syncAudio()} onVolumeChange={() => syncAudio()} onWaiting={() => audioRef.current?.pause()} onCanPlay={() => { const video = videoRef.current; if (video && !video.paused && audioRef.current) { syncAudio(true); void audioRef.current.play().catch(() => setPlaybackError(true)); } }} onEnded={(event) => { audioRef.current?.pause(); const element = event.currentTarget; saveProgress(activeVideo.id, element.duration, element.duration, true); }} onError={() => setPlaybackError(true)} />
-        </> : <div className="tv-player-state" role="status">{resolving ? <><span className="tv-spinner" aria-hidden="true" />{t.resolving}</> : t.tvPlaybackUnavailable}</div>}
+        <TvYouTubePlayer
+          key={`${activeVideo.id}:${language}`}
+          video={activeVideo}
+          language={language}
+          startAt={progress[activeVideo.id]?.position ?? 0}
+          onProgress={saveProgress}
+          onError={() => setPlaybackError(true)}
+        />
       </div>
-      {playbackError && <div className="tv-error" role="alert"><span>{t.playError}</span><button type="button" onClick={() => void openVideo(activeVideo)}>{t.retry}</button></div>}
-      {playerMessage && !playbackError && <p className="tv-player-message" role="status">{playerMessage}</p>}
-      {source && <p className="tv-source-note">{source.offline ? t.offline : t.online}{source.height ? ` · ${source.height}p` : ""}</p>}
+      {playbackError && <div className="tv-error" role="alert"><span>{t.tvPlaybackUnavailable}</span><a href={`https://www.youtube.com/watch?v=${encodeURIComponent(activeVideo.id)}`} target="_blank" rel="noreferrer">{t.source}</a></div>}
     </section>}
     <div className="tv-layout">
       <nav className="tv-nav" aria-label={t.menu}>
@@ -309,7 +267,7 @@ function App() {
           const statusText = t[status === "watched" ? "watched" : status === "in-progress" ? "inProgress" : "notStarted"];
           const duration = formatDuration(video.duration ?? progressItem?.duration);
           return <article className="tv-card" key={video.id}>
-            <button className="tv-card-play" type="button" onClick={() => void openVideo(video)} aria-label={`${t.play}: ${video.title}`}>
+            <button className="tv-card-play" type="button" onClick={() => openVideo(video)} aria-label={`${t.play}: ${video.title}`}>
               <span className="tv-thumb"><img src={`https://i.ytimg.com/vi/${encodeURIComponent(video.id)}/hqdefault.jpg`} alt="" loading="lazy" decoding="async" /><span className="tv-play-icon" aria-hidden="true">▶</span>{duration && <time className="tv-duration">{duration}</time>}</span>
               <span className="tv-card-copy"><span className="tv-card-status" data-status={status}>{statusText}</span><strong>{video.title}</strong><span className="tv-card-channel">{video.channelTitle}</span>{progressItem && <span className="tv-progress-track"><span style={{ width: `${Math.min(100, Math.max(0, progressItem.position / progressItem.duration * 100))}%` }} /></span>}</span>
             </button>

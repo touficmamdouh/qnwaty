@@ -259,7 +259,7 @@ details > p {
 .platform-note {
   margin-block-start: 6px;
   color: var(--muted);
-  font-size: 0.72rem;
+  font-size: 0.875rem;
   line-height: 1.6;
 }
 .free {
@@ -297,10 +297,67 @@ details > p {
   aspect-ratio: 1265/711;
 }
 .product figcaption {
-  font-size: 0.76rem;
+  font-size: 0.875rem;
   color: var(--muted);
   padding-block: 16px;
   text-align: center;
+}
+.lan-release {
+  padding-block: 78px 88px;
+  border-block-start: 1px solid var(--line);
+}
+.lan-release-intro {
+  max-inline-size: 790px;
+  margin-block-end: 32px;
+}
+.release-kicker {
+  margin-block-end: 8px;
+  color: var(--red);
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+.lan-release-intro > p:not(.release-kicker) {
+  max-inline-size: 760px;
+  margin-block-start: 14px;
+  color: var(--muted);
+  font-size: 0.98rem;
+}
+.release-notes {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 44px;
+  margin-block-start: 12px;
+  color: var(--red);
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+.release-gallery {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
+  gap: 22px;
+}
+.release-shot {
+  min-inline-size: 0;
+  margin: 0;
+}
+.release-shot img {
+  inline-size: 100%;
+  block-size: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+}
+.release-shot figcaption {
+  padding-block: 10px;
+  color: var(--muted);
+  font-size: 0.875rem;
+  line-height: 1.7;
+}
+.lan-release-note {
+  margin-block-start: 16px;
+  color: var(--muted);
+  font-size: 0.875rem;
 }
 .features {
   padding-block: 100px 112px;
@@ -548,6 +605,12 @@ footer {
   .features {
     grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.3fr);
   }
+  .release-gallery {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .release-shot:last-child {
+    grid-column: 1 / -1;
+  }
   .feature-list {
     gap: 28px;
   }
@@ -611,13 +674,23 @@ footer {
     gap: 18px;
   }
   .product figcaption {
-    font-size: 0.69rem;
+    font-size: 0.875rem;
     padding-block: 12px;
   }
   .features {
     grid-template-columns: 1fr;
     padding-block: 68px;
     gap: 36px;
+  }
+  .lan-release {
+    padding-block: 60px 68px;
+  }
+  .release-gallery {
+    grid-template-columns: 1fr;
+    gap: 18px;
+  }
+  .release-shot:last-child {
+    grid-column: auto;
   }
   .section-intro p {
     max-inline-size: 550px;
