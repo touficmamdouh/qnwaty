@@ -90,6 +90,7 @@ export type LanSharingStatus = {
   enabled: boolean;
   urls: string[];
   pairingCode: string | null;
+  pairingRequired: boolean;
 };
 const MIME: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -131,6 +132,7 @@ export async function createDesktopServer(options: ServerOptions) {
     lanNetworks: LanNetwork[] = [],
     lanUrls: string[] = [],
     lanPairingCode: string | null = null,
+    lanPairingRequired = false,
     lanTransition = Promise.resolve();
   const handlers = createHandlers({
     getOwner: async () => "local",
@@ -257,7 +259,17 @@ export async function createDesktopServer(options: ServerOptions) {
         const command = JSON.parse(body!.toString());
         if (typeof command.enabled !== "boolean")
           throw new Error("Invalid sharing state");
-        json(await setLanSharing(command.enabled));
+        if (
+          command.pairingRequired !== undefined &&
+          typeof command.pairingRequired !== "boolean"
+        )
+          throw new Error("Invalid pairing state");
+        json(
+          await setLanSharing(
+            command.enabled,
+            command.pairingRequired ?? lanPairingRequired,
+          ),
+        );
         return;
       }
       if (url.pathname === "/api/preferences") {
@@ -815,6 +827,7 @@ export async function createDesktopServer(options: ServerOptions) {
       enabled: lanServers.length > 0,
       urls: [...lanUrls],
       pairingCode: lanPairingCode,
+      pairingRequired: lanPairingRequired,
     };
   }
 
@@ -835,7 +848,7 @@ export async function createDesktopServer(options: ServerOptions) {
     res.setHeader("Referrer-Policy", "no-referrer");
     res.setHeader(
       "Content-Security-Policy",
-      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https://i.ytimg.com data:; media-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+      "default-src 'self'; script-src 'self' https://www.youtube.com; style-src 'self' 'unsafe-inline'; img-src 'self' https://i.ytimg.com data:; media-src 'self' blob:; connect-src 'self' https://www.youtube.com https://www.youtube-nocookie.com; frame-src https://www.youtube.com https://www.youtube-nocookie.com; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
     );
     const json = (value: unknown, status = 200) => {
       res.writeHead(status, { "Content-Type": "application/json" });
@@ -912,6 +925,10 @@ export async function createDesktopServer(options: ServerOptions) {
       }
 
       if (req.method === "POST" && url.pathname === "/api/lan/pair") {
+        if (!lanPairingRequired) {
+          json({ error: "Pairing is disabled" }, 409);
+          return;
+        }
         if (!pairingRateLimiter.allow(peerAddress)) {
           json({ error: "Too many pairing attempts. Wait a minute and retry." }, 429);
           return;
@@ -964,7 +981,10 @@ export async function createDesktopServer(options: ServerOptions) {
       const viewerToken = /\bqanaaty_viewer=([a-f0-9]{64})(?:;|$)/.exec(
         req.headers.cookie ?? "",
       )?.[1];
-      if (!viewerToken || sessions.get(viewerToken) !== "lan-viewer") {
+      if (
+        lanPairingRequired &&
+        (!viewerToken || sessions.get(viewerToken) !== "lan-viewer")
+      ) {
         json({ error: "Pair this device to browse the library" }, 401);
         return;
       }
@@ -1105,8 +1125,13 @@ export async function createDesktopServer(options: ServerOptions) {
     }
   }
 
-  function setLanSharing(enabled: boolean): Promise<LanSharingStatus> {
-    const transition = lanTransition.then(() => applyLanSharing(enabled));
+  function setLanSharing(
+    enabled: boolean,
+    pairingRequired = lanPairingRequired,
+  ): Promise<LanSharingStatus> {
+    const transition = lanTransition.then(() =>
+      applyLanSharing(enabled, pairingRequired),
+    );
     lanTransition = transition.then(
       () => undefined,
       () => undefined,
@@ -1114,7 +1139,16 @@ export async function createDesktopServer(options: ServerOptions) {
     return transition;
   }
 
-  async function applyLanSharing(enabled: boolean): Promise<LanSharingStatus> {
+  async function applyLanSharing(
+    enabled: boolean,
+    pairingRequired: boolean,
+  ): Promise<LanSharingStatus> {
+    if (lanPairingRequired !== pairingRequired) {
+      lanPairingRequired = pairingRequired;
+      for (const [token, role] of sessions)
+        if (role === "lan-viewer") sessions.delete(token);
+      lanPairingCode = enabled && pairingRequired ? createPairingCode() : null;
+    }
     if (!enabled) {
       const closing = lanServers;
       lanServers = [];
@@ -1174,7 +1208,7 @@ export async function createDesktopServer(options: ServerOptions) {
     lanNetworks = uniqueNetworks;
     lanServers = started;
     lanUrls = urls;
-    lanPairingCode = createPairingCode();
+    lanPairingCode = pairingRequired ? createPairingCode() : null;
     return getLanSharingStatus();
   }
 

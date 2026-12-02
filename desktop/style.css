@@ -961,6 +961,19 @@ main {
 .settings-page label {
   margin-top: 24px;
 }
+.settings-page .lan-pairing-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 18px;
+  cursor: pointer;
+}
+.settings-page .lan-pairing-toggle input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--focus);
+}
 .settings-page .preview {
   padding-top: 15px;
   border-top: 1px solid var(--border);
@@ -1239,6 +1252,33 @@ dialog::backdrop {
 .floating-player.is-minimized .player-area iframe {
   height: 200px;
   min-height: 200px;
+}
+.floating-player:fullscreen {
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  max-height: none;
+  overflow: auto;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.floating-player:fullscreen .floating-player-body {
+  height: calc(100dvh - 58px);
+  grid-template-rows: minmax(0, 1fr);
+}
+.floating-player:fullscreen .player-area {
+  height: 100%;
+}
+.floating-player:fullscreen .player-area iframe,
+.floating-player:fullscreen .player-area video {
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  aspect-ratio: auto;
+}
+.floating-player:fullscreen .player-area video {
+  object-fit: contain;
 }
 .player-area {
   background: #12151b;

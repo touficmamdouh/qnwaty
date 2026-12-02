@@ -803,6 +803,7 @@ test("LAN sharing pairs viewers, limits them to playback, validates peers, and r
       enabled: false,
       urls: [],
       pairingCode: null,
+      pairingRequired: false,
     });
     await Promise.all([
       server.setLanSharing(true),
@@ -810,15 +811,20 @@ test("LAN sharing pairs viewers, limits them to playback, validates peers, and r
     ]);
     assert.equal(server.getLanSharingStatus().enabled, false);
 
-    const enabled = await localPost("/api/lan-sharing", { enabled: true });
+    const enabled = await localPost("/api/lan-sharing", {
+      enabled: true,
+      pairingRequired: false,
+    });
     assert.equal(enabled.status, 200);
     const status = (await enabled.json()) as {
       enabled: boolean;
       urls: string[];
-      pairingCode: string;
+      pairingCode: string | null;
+      pairingRequired: boolean;
     };
     assert.equal(status.enabled, true);
-    assert.match(status.pairingCode, /^\d{8}$/);
+    assert.equal(status.pairingRequired, false);
+    assert.equal(status.pairingCode, null);
     const viewerUrl = new URL(status.urls[0]!);
     const testOrigin = `http://127.0.0.1:${viewerUrl.port}`;
     const lanRequest = (path: string, init: RequestInit = {}) =>
@@ -838,12 +844,28 @@ test("LAN sharing pairs viewers, limits them to playback, validates peers, and r
 
     const tvPage = await lanRequest("/tv");
     assert.equal(tvPage.status, 200, await tvPage.text());
+    const csp = tvPage.headers.get("content-security-policy") ?? "";
+    assert.match(csp, /script-src 'self' https:\/\/www\.youtube\.com/);
+    assert.match(csp, /frame-src https:\/\/www\.youtube\.com https:\/\/www\.youtube-nocookie\.com/);
     assert.equal((await lanRequest("/tv.html")).status, 200);
     assert.equal((await lanRequest("/assets/tv-app.js")).status, 200);
     assert.equal((await lanRequest("/fonts/readex-pro-latin.woff2")).status, 200);
     assert.equal((await lanRequest("/favicon.svg")).status, 200);
-    assert.equal((await lanRequest("/index.html")).status, 401);
-    assert.equal((await lanRequest("/api/lan/library")).status, 401);
+    assert.equal((await lanRequest("/index.html")).status, 403);
+    assert.equal((await lanRequest("/api/lan/library")).status, 200);
+    assert.equal((await lanRequest("/api/library")).status, 403);
+    assert.equal((await pair("not-a-code")).status, 409);
+
+    const pairedMode = await localPost("/api/lan-sharing", {
+      enabled: true,
+      pairingRequired: true,
+    });
+    assert.equal(pairedMode.status, 200);
+    const pairedStatus = (await pairedMode.json()) as typeof status;
+    assert.equal(pairedStatus.pairingRequired, true);
+    assert.match(pairedStatus.pairingCode ?? "", /^\d{8}$/);
+    Object.assign(status, pairedStatus);
+
     assert.equal((await pair("not-a-code")).status, 400);
     const wrongHostStatus = await new Promise<number>((resolve, reject) => {
       const request = httpRequest(testOrigin + "/api/lan/pair", {
@@ -858,7 +880,7 @@ test("LAN sharing pairs viewers, limits them to playback, validates peers, and r
         resolve(response.statusCode ?? 0);
       });
       request.once("error", reject);
-      request.end(JSON.stringify({ code: status.pairingCode }));
+      request.end(JSON.stringify({ code: status.pairingCode ?? "" }));
     });
     assert.equal(wrongHostStatus, 403);
     assert.equal((await pair("00000000", "https://outside.example")).status, 403);
@@ -867,7 +889,7 @@ test("LAN sharing pairs viewers, limits them to playback, validates peers, and r
     assert.equal((await pair("00000000")).status, 429);
 
     peerAddress = "192.168.1.26";
-    const paired = await pair(status.pairingCode);
+    const paired = await pair(status.pairingCode!);
     assert.equal(paired.status, 200);
     const viewerCookie = paired.headers.get("set-cookie")!.split(";")[0]!;
     const viewerGet = (path: string, cookie = viewerCookie) =>
@@ -985,7 +1007,19 @@ test("LAN sharing pairs viewers, limits them to playback, validates peers, and r
     peerAddress = "203.0.113.4";
     assert.equal((await viewerGet("/api/lan/library")).status, 403);
     peerAddress = "192.168.1.26";
-    assert.equal((await localPost("/api/lan-sharing", { enabled: false })).status, 200);
+    const directMode = await localPost("/api/lan-sharing", {
+      enabled: true,
+      pairingRequired: false,
+    });
+    assert.equal(directMode.status, 200);
+    const directStatus = (await directMode.json()) as typeof status;
+    assert.equal(directStatus.pairingRequired, false);
+    assert.equal(directStatus.pairingCode, null);
+    assert.equal((await lanRequest("/api/lan/library")).status, 200);
+    assert.equal((await localPost("/api/lan-sharing", {
+      enabled: false,
+      pairingRequired: false,
+    })).status, 200);
     await assert.rejects(viewerGet("/api/lan/library"));
     assert.equal((await server.setLanSharing(false)).enabled, false);
   } finally {
@@ -1014,6 +1048,7 @@ test("LAN sharing reports a recoverable error when no local interface is availab
       enabled: false,
       urls: [],
       pairingCode: null,
+      pairingRequired: false,
     });
     const response = await fetch(base + "/api/lan-sharing", {
       method: "POST",

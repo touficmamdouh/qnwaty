@@ -19,6 +19,7 @@ test("desktop gateway reads and controls LAN sharing through its authenticated A
     enabled: true,
     urls: ["http://192.168.1.10:43123/tv"],
     pairingCode: "01234567",
+    pairingRequired: true,
   };
   const gateway = createPlatformGateway({
     platform: "desktop",
@@ -29,14 +30,17 @@ test("desktop gateway reads and controls LAN sharing through its authenticated A
   });
 
   assert.deepEqual(await gateway.getLanSharing(), enabled);
-  assert.deepEqual(await gateway.setLanSharing(true), enabled);
+  assert.deepEqual(await gateway.setLanSharing(true, true), enabled);
   assert.deepEqual(calls.map(({ path }) => path), [
     "/api/lan-sharing",
     "/api/lan-sharing",
   ]);
   assert.equal(calls[0]?.init?.method, undefined);
   assert.equal(calls[1]?.init?.method, "POST");
-  assert.deepEqual(JSON.parse(String(calls[1]?.init?.body)), { enabled: true });
+  assert.deepEqual(JSON.parse(String(calls[1]?.init?.body)), {
+    enabled: true,
+    pairingRequired: true,
+  });
 });
 
 test("Android gateway never calls desktop LAN sharing endpoints", async () => {
@@ -53,6 +57,7 @@ test("Android gateway never calls desktop LAN sharing endpoints", async () => {
     enabled: false,
     urls: [],
     pairingCode: null,
+    pairingRequired: false,
   });
   await assert.rejects(gateway.setLanSharing(true), /desktop only/);
   assert.equal(calls, 0);

@@ -14,6 +14,8 @@ import {
   History,
   Minimize2,
   Maximize2,
+  Fullscreen,
+  Minimize,
   Menu,
   X,
   Pencil,
@@ -52,6 +54,7 @@ import type { StorageInfo } from "./storage";
 import { platformGateway } from "./platform";
 import type { LanSharingStatus, NativePlaybackSnapshot, ResolvedVideo } from "./platform";
 import { canReuseNativePlayer, nativePlayerBounds } from "./native-player";
+import { toggleElementFullscreen } from "./fullscreen";
 import {
   SelectionToolbar,
   TrashPanel,
@@ -128,6 +131,7 @@ function App() {
     [modal, setModal] = useState<Modal | null>(null),
     [activeVideo, setActiveVideo] = useState<Video | null>(null),
     [playerMinimized, setPlayerMinimized] = useState(false),
+    [playerFullscreen, setPlayerFullscreen] = useState(false),
     [progress, setProgress] = useState<
       Record<string, { position: number; duration: number; updatedAt: number }>
     >({}),
@@ -151,6 +155,7 @@ function App() {
   const [quality, setQuality] = useState(720),
     [network, setNetwork] = useState(navigator.onLine),
     dialog = useRef<HTMLDialogElement>(null),
+    playerShell = useRef<HTMLElement | null>(null),
     lock = useRef(false),
     retryAction = useRef<(() => Promise<unknown>) | null>(null),
     fileToken = useRef(0),
@@ -197,6 +202,12 @@ function App() {
       );
   }, [playbackPreferences?.theme]);
   useEffect(() => {
+    const syncFullscreen = () =>
+      setPlayerFullscreen(document.fullscreenElement === playerShell.current);
+    document.addEventListener("fullscreenchange", syncFullscreen);
+    return () => document.removeEventListener("fullscreenchange", syncFullscreen);
+  }, []);
+  useEffect(() => {
     if (!playbackPreferences) return;
     const root = document.documentElement;
     root.dataset.textScale = playbackPreferences.textScale;
@@ -225,11 +236,16 @@ function App() {
       active = false;
     };
   }, [loaded, t.lanStartError, view.kind]);
-  async function changeLanSharing(enabled: boolean) {
+  async function changeLanSharing(
+    enabled: boolean,
+    pairingRequired = lanSharing?.pairingRequired ?? false,
+  ) {
     setLanBusy(true);
     setError("");
     try {
-      setLanSharing(await platformGateway.setLanSharing(enabled));
+      setLanSharing(
+        await platformGateway.setLanSharing(enabled, pairingRequired),
+      );
     } catch (reason) {
       setError(
         reason instanceof Error &&
@@ -487,6 +503,16 @@ function App() {
     if (platformGateway.isAndroid) void platformGateway.stopNativePlayback().catch(() => {});
     setActiveVideo(null);
     setPlayerMinimized(false);
+  }
+  async function togglePlayerFullscreen() {
+    const player = playerShell.current;
+    if (!player) return;
+    try {
+      if (!(await toggleElementFullscreen(player, document)))
+        setError(t.fullscreenUnavailable);
+    } catch {
+      setError(t.fullscreenUnavailable);
+    }
   }
   function navigate(next: View) {
     setView(next);
@@ -1159,6 +1185,25 @@ function App() {
                   <p>{t.lanTrustedNotice}</p>
                   {lanStatusLoaded && lanSharing ? (
                     <>
+                      <label
+                        className="setting-toggle lan-pairing-toggle"
+                        htmlFor="lan-require-pairing"
+                      >
+                        <input
+                          id="lan-require-pairing"
+                          type="checkbox"
+                          checked={lanSharing.pairingRequired}
+                          disabled={lanBusy}
+                          onChange={(event) =>
+                            void changeLanSharing(
+                              lanSharing.enabled,
+                              event.currentTarget.checked,
+                            )
+                          }
+                        />
+                        <span>{t.lanPairingRequired}</span>
+                      </label>
+                      <p>{t.lanPairingSettingHelp}</p>
                       <button
                         className="button"
                         type="button"
@@ -2301,6 +2346,7 @@ function App() {
         <aside
           className={`floating-player${playerMinimized ? " is-minimized" : ""}`}
           aria-label={t.player}
+          ref={playerShell}
         >
           <header className="floating-player-heading">
             <div>
@@ -2308,6 +2354,16 @@ function App() {
               <p dir="auto">{activeVideo.channelTitle}</p>
             </div>
             <button
+              type="button"
+              aria-label={playerFullscreen ? t.exitFullscreen : t.fullscreen}
+              title={playerFullscreen ? t.exitFullscreen : t.fullscreen}
+              aria-pressed={playerFullscreen}
+              onClick={() => void togglePlayerFullscreen()}
+            >
+              {playerFullscreen ? <Minimize /> : <Fullscreen />}
+            </button>
+            <button
+              type="button"
               aria-label={playerMinimized ? t.expandPlayer : t.minimizePlayer}
               title={playerMinimized ? t.expandPlayer : t.minimizePlayer}
               onClick={() => setPlayerMinimized((minimized) => !minimized)}
