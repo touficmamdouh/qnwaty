@@ -36,6 +36,8 @@ Compare the hash with the adjacent `.sha256` file. Use the portable ZIP filename
 
 Requires Windows x64, Python 3.12+ and Node.js 24.13+. The compiler and all runtime tools are downloaded from the locked sources in `tools.windows.lock.json`, with SHA-256 verification before use. Build output, caches and test data are ignored by Git.
 
+Keep `android/app/build.gradle`'s `versionName` aligned with `desktop/version.json`; shared version checks enforce this even when packaging only Windows.
+
 ```powershell
 npm ci
 npm run desktop:prepare:windows
