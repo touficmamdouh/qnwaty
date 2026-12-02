@@ -10,6 +10,7 @@ test("YouTube embed uses the local page origin and resumes at saved progress", (
   assert.equal(url.origin, "https://www.youtube-nocookie.com");
   assert.equal(url.pathname, "/embed/HQ8yCE6lTzA");
   assert.equal(url.searchParams.get("enablejsapi"), "1");
+  assert.equal(url.searchParams.get("controls"), "1");
   assert.equal(url.searchParams.get("origin"), "http://192.168.1.46:37209");
   assert.equal(url.searchParams.get("start"), "427");
   assert.equal(url.searchParams.get("hl"), "ar");

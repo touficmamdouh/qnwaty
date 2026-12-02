@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { Film, Search, Tv, X } from "lucide-react";
+import { Film, Fullscreen, Minimize, Search, Tv, X } from "lucide-react";
 import type { LibraryState, Video } from "../lib/types.ts";
 import { dictionary, type Language } from "./i18n.ts";
 import { filterViewerLibrary } from "./tv-library.ts";
 import { TvYouTubePlayer } from "./tv-youtube-player.tsx";
 import { formatDuration, watchState } from "./video-presentation.ts";
+import { toggleElementFullscreen } from "./fullscreen.ts";
 import type { PlaybackProgress, PlaybackPreferences } from "./platform.ts";
 import "../app/fonts.css";
 import "./tv.css";
@@ -44,8 +45,11 @@ function App() {
   const [error, setError] = useState("");
   const [activeVideo, setActiveVideo] = useState<Video | null>(null);
   const [playbackError, setPlaybackError] = useState(false);
+  const [playerFullscreen, setPlayerFullscreen] = useState(false);
+  const [fullscreenError, setFullscreenError] = useState(false);
   const t = dictionary(language);
   const lastProgressWrite = useRef<Record<string, number>>({});
+  const playerShell = useRef<HTMLElement | null>(null);
   const mounted = useRef(true);
 
   const request = useCallback(async <T,>(path: string, init?: RequestInit): Promise<T> => {
@@ -120,6 +124,12 @@ function App() {
       window.clearTimeout(timer);
     };
   }, [loadLibrary]);
+
+  useEffect(() => {
+    const syncFullscreen = () => setPlayerFullscreen(document.fullscreenElement === playerShell.current);
+    document.addEventListener("fullscreenchange", syncFullscreen);
+    return () => document.removeEventListener("fullscreenchange", syncFullscreen);
+  }, []);
 
   const pairDevice = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -197,7 +207,20 @@ function App() {
   }, [request]);
 
   const closePlayer = () => {
+    if (document.fullscreenElement === playerShell.current)
+      void document.exitFullscreen().catch(() => {});
     setActiveVideo(null);
+  };
+
+  const togglePlayerFullscreen = async () => {
+    const player = playerShell.current;
+    if (!player) return;
+    setFullscreenError(false);
+    try {
+      if (!(await toggleElementFullscreen(player, document))) setFullscreenError(true);
+    } catch {
+      setFullscreenError(true);
+    }
   };
 
   const toggleLanguage = () => {
@@ -236,8 +259,8 @@ function App() {
       <label className="tv-search"><Search aria-hidden="true" /><span className="visually-hidden">{t.tvSearchLabel}</span><input type="search" value={query} onChange={(event) => { setVisibleLimit(48); setQuery(event.currentTarget.value); }} placeholder={t.tvSearchPlaceholder} /></label>
       <div className="tv-header-actions"><button className="tv-language" type="button" onClick={toggleLanguage}>{language === "ar" ? "English" : "العربية"}</button><button className="tv-refresh" type="button" onClick={() => void loadLibrary()} disabled={loading}>{t.tvRefresh}</button></div>
     </header>
-    {activeVideo && <section className="tv-player" id="tv-player" aria-label={t.player}>
-      <div className="tv-player-heading"><div><span className="tv-eyebrow">{t.tvNowPlaying}</span><h2>{activeVideo.title}</h2><p>{activeVideo.channelTitle}</p></div><button className="tv-close" type="button" onClick={closePlayer} aria-label={t.closePlayer}><X aria-hidden="true" /></button></div>
+    {activeVideo && <section className="tv-player" id="tv-player" aria-label={t.player} ref={playerShell}>
+      <div className="tv-player-heading"><div><span className="tv-eyebrow">{t.tvNowPlaying}</span><h2>{activeVideo.title}</h2><p>{activeVideo.channelTitle}</p></div><div className="tv-player-actions"><button className="tv-close" type="button" onClick={() => void togglePlayerFullscreen()} aria-label={playerFullscreen ? t.exitFullscreen : t.fullscreen} title={playerFullscreen ? t.exitFullscreen : t.fullscreen} aria-pressed={playerFullscreen}>{playerFullscreen ? <Minimize aria-hidden="true" /> : <Fullscreen aria-hidden="true" />}</button><button className="tv-close" type="button" onClick={closePlayer} aria-label={t.closePlayer} title={t.closePlayer}><X aria-hidden="true" /></button></div></div>
       <div className="tv-media-frame">
         <TvYouTubePlayer
           key={`${activeVideo.id}:${language}`}
@@ -249,6 +272,7 @@ function App() {
         />
       </div>
       {playbackError && <div className="tv-error" role="alert"><span>{t.tvPlaybackUnavailable}</span><a href={`https://www.youtube.com/watch?v=${encodeURIComponent(activeVideo.id)}`} target="_blank" rel="noreferrer">{t.source}</a></div>}
+      {fullscreenError && <p className="tv-player-message" role="status">{t.fullscreenUnavailable}</p>}
     </section>}
     <div className="tv-layout">
       <nav className="tv-nav" aria-label={t.menu}>

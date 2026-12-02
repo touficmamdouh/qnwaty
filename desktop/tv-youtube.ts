@@ -8,6 +8,7 @@ export function buildTvYouTubeEmbedUrl(
     rel: "0",
     playsinline: "1",
     autoplay: "1",
+    controls: "1",
     hl: language,
     enablejsapi: "1",
     origin,
